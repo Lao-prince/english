@@ -80,12 +80,24 @@ export async function scheduleRoutes(
       },
     },
   }, async (request) => schedule.cancelByTeacher(request.params.id, request.body.reopenSlot, request.body.reason));
-  app.post<{ Params: { id: string }; Body: { requestId: string; slotId: string; reopenPreviousSlot: boolean } }>(
-    '/bookings/:id/reschedule', {
-      onRequest: requireRole('TEACHER'),
-      schema: { params: slotParams, body: {
-        type: 'object', additionalProperties: false, required: ['requestId', 'slotId', 'reopenPreviousSlot'],
-        properties: { requestId: uuid, slotId: uuid, reopenPreviousSlot: { type: 'boolean' } },
-      } },
-    }, async (request) => schedule.reschedule(request.params.id, accountFor(request).id, request.body));
+  app.get<{ Params: { id: string } }>('/bookings/:id/proposal', { schema: { params: slotParams } },
+    async (request) => schedule.proposal(request.params.id, accountFor(request)));
+  app.post<{ Params: { id: string }; Body: Parameters<typeof schedule.propose>[2] }>('/bookings/:id/proposal', {
+    schema: { params: slotParams, body: { oneOf: [
+      { type: 'object', additionalProperties: false, required: ['requestId', 'note'],
+        properties: { requestId: uuid, note: { type: 'string', minLength: 1, maxLength: 600 } } },
+      { type: 'object', additionalProperties: false, required: ['requestId', 'slotIds', 'reopenPreviousSlot'],
+        properties: { requestId: uuid, slotIds: { type: 'array', minItems: 1, maxItems: 5, uniqueItems: true, items: uuid },
+          reopenPreviousSlot: { type: 'boolean' } } },
+    ] } },
+  }, async (request) => schedule.propose(request.params.id, accountFor(request), request.body));
+  app.post<{ Params: { id: string }; Body: { proposalId: string; slotId: string } }>('/bookings/:id/proposal/accept', {
+    onRequest: requireRole('STUDENT'),
+    schema: { params: slotParams, body: {
+      type: 'object', additionalProperties: false, required: ['proposalId', 'slotId'],
+      properties: { proposalId: uuid, slotId: uuid },
+    } },
+  }, async (request) => schedule.acceptProposal(
+    request.params.id, accountFor(request), request.body.proposalId, request.body.slotId,
+  ));
 }

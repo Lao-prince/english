@@ -51,9 +51,20 @@ test('two reminder workers claim once per recipient and rescheduling preserves t
       await calendar.publish({
         id: targetId, startsAt: new Date(now + 4 * 3_600_000).toISOString(), durationMinutes: 60, timeZone: 'UTC',
       });
-      const input = { requestId: randomUUID(), slotId: targetId, reopenPreviousSlot: true };
+      const teacherAccount = { id: teacher, role: 'TEACHER' } as const;
+      const studentAccount = { id: student, role: 'STUDENT' } as const;
+      const preference = { requestId: randomUUID(), note: 'Any Saturday after 14:00' };
+      await calendar.propose(bookingId, studentAccount, preference);
+      assert.equal((await calendar.proposal(bookingId, teacherAccount)).proposal?.note, preference.note);
+      const input = { requestId: randomUUID(), slotIds: [targetId], reopenPreviousSlot: true };
+      await calendar.propose(bookingId, teacherAccount, input);
+      assert.equal((await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).slotId, slotId);
+      assert.equal((await calendar.proposal(bookingId, studentAccount)).proposal?.options[0].id, targetId);
+      await assert.rejects(calendar.acceptProposal(bookingId, { ...studentAccount, id: randomUUID() }, input.requestId, targetId),
+        { statusCode: 404 });
       const [move, retry] = await Promise.all([
-        calendar.reschedule(bookingId, teacher, input), calendar.reschedule(bookingId, teacher, input),
+        calendar.acceptProposal(bookingId, studentAccount, input.requestId, targetId),
+        calendar.acceptProposal(bookingId, studentAccount, input.requestId, targetId),
       ]);
       assert.deepEqual(move, retry);
       assert.equal(move.fromSlotId, slotId);
@@ -64,12 +75,14 @@ test('two reminder workers claim once per recipient and rescheduling preserves t
       assert.equal(upcoming.id, bookingId);
       assert.equal(upcoming.moves?.length, 1);
       await calendar.book(slotId, student, randomUUID());
-      await assert.rejects(calendar.reschedule(bookingId, teacher, {
-        requestId: randomUUID(), slotId, reopenPreviousSlot: false,
+      await assert.rejects(calendar.propose(bookingId, teacherAccount, {
+        requestId: randomUUID(), slotIds: [slotId], reopenPreviousSlot: false,
       }), { statusCode: 409 });
+      assert.equal(await prisma.scheduleNotice.count({ where: { recipientId: { in: [teacher, student] } } }), 3);
     } finally {
       await Promise.all(stops.map((stop) => stop()));
       try {
+        await prisma.scheduleNotice.deleteMany({ where: { recipientId: { in: [teacher, student] } } });
         await prisma.bookingMove.deleteMany({ where: { bookingId } });
         await prisma.booking.deleteMany({ where: { studentId: student, slotId: { in: [slotId, targetId] } } });
         await prisma.availabilitySlot.deleteMany({ where: { id: { in: [slotId, targetId] } } });
@@ -93,6 +106,11 @@ test('Telegram reminders distinguish confirmed delivery, refusal, rate limits, a
   assert.deepEqual(await send(429, { ok: false, parameters: { retry_after: 45 } }), { state: 'PENDING', retrySeconds: 45 });
   assert.deepEqual(await send(502, { ok: false }), { state: 'UNKNOWN' });
   assert.deepEqual(await send(200, {}), { state: 'UNKNOWN' });
+  const option = { text: 'Synthetic time', url: 'https://t.me/ExampleBot?startapp=move_fixture' };
+  assert.deepEqual(await sendReminder('synthetic-token', 123n, 'Synthetic reminder', async (_url, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)).reply_markup, { inline_keyboard: [[option]] });
+    return Response.json({ ok: true });
+  }, [option]), { state: 'SENT' });
   assert.deepEqual(await sendReminder('synthetic-token', 123n, 'Synthetic reminder', async () => {
     throw new Error('Synthetic timeout');
   }), { state: 'UNKNOWN' });

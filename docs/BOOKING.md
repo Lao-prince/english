@@ -24,7 +24,7 @@ Before a booked lesson starts, the teacher can cancel it from Schedule. An optio
 
 Before an active lesson starts, the teacher can move it to a different, open future slot. The teacher may reopen the previous slot. The default closes it. The change preserves the booking ID and student, and has no effect on the credit ledger. The calendar lock serializes the move against bookings and cancellations. Each move stores the actor, source and destination slot references, and the UTC change time. Slots preserve their original time intervals.
 
-`POST /api/schedule/bookings/:id/reschedule` requires a teacher session and accepts `{ requestId, slotId, reopenPreviousSlot }`. It returns the immutable move record. Identical retries return that record even after another move. Reusing a request ID with different details returns 409. Missing records return 404. Started or terminal bookings, an unchanged destination, and a closed, past or occupied destination return 409. The existing booking routes include move history in upcoming lessons and student history. Original booking retries retain their existing booking and return its current slot.
+The [negotiation flow](RESCHEDULE.md) applies a move after the student confirms a teacher proposal. Identical retries return the same immutable move record. The existing booking routes include move history in upcoming lessons and student history. Original booking retries retain their existing booking and return its current slot.
 
 ## Booking for a student
 

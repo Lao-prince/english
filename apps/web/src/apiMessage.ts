@@ -11,6 +11,8 @@ const messages = new Map([
   ['The teacher already cancelled this lesson.', 'Преподаватель уже отменил урок.'],
   ['The student already cancelled this lesson.', 'Ученик уже отменил урок.'],
   ['Only upcoming lessons can be rescheduled.', 'Перенести можно только предстоящий урок.'],
+  ['This proposal is no longer available.', 'Предложение уже изменилось или больше недоступно.'],
+  ['Invalid reschedule proposal.', 'Проверьте варианты или текст пожелания.'],
   ['Choose a different slot.', 'Выберите другое время.'],
   ['This reschedule request ID is already in use.', 'Этот запрос уже был обработан с другими данными. Обновите расписание.'],
   ['Same-day cancellation is chargeable. Review and confirm the charge.', 'Сегодня отмена платная. Ознакомьтесь с условиями и подтвердите списание.'],

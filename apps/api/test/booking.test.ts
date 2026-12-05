@@ -35,8 +35,8 @@ test('schedule mutations enforce roles before handling a booking', async (t) => 
   assert.equal((await request('/slots/invalid/book', studentId)).statusCode, 400);
   assert.equal((await request('/slots/invalid/close', studentId)).statusCode, 403);
   assert.equal((await request('/bookings/invalid/teacher-cancel', studentId)).statusCode, 403);
-  assert.equal((await request('/bookings/invalid/reschedule', studentId)).statusCode, 403);
-  assert.equal((await request('/bookings/invalid/reschedule', teacherId)).statusCode, 400);
+  assert.equal((await request('/bookings/invalid/proposal/accept', teacherId)).statusCode, 403);
+  assert.equal((await request('/bookings/invalid/proposal/accept', studentId)).statusCode, 400);
   assert.equal((await request('/slots/invalid/teacher-book', studentId)).statusCode, 403);
 });
 

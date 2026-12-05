@@ -76,6 +76,8 @@ After provisioning the teacher, new students can join using invitations issued i
 
 [Lesson reminders](REMINDERS.md) are paused by default. If enabled later, the production API needs outbound HTTPS to Telegram and recipients need a private chat with the bot.
 
+[Reschedule notifications](RESCHEDULE.md) run separately from reminders. Participants need to start a private chat with the bot to receive them. To show date buttons in those messages, configure the existing `TELEGRAM_BOT_USERNAME` and enable Main Mini App in BotFather.
+
 ## Stop or update
 
 ```sh

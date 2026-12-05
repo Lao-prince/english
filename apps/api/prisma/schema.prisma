@@ -79,9 +79,36 @@ model Booking {
   creditEntry CreditEntry?
   reminders LessonReminder[]
   moves BookingMove[]
+  rescheduleProposals RescheduleProposal[]
 
   @@index([studentId])
   @@index([slotId, studentId, createdAt])
+}
+
+model RescheduleProposal {
+  id                 String   @id @db.Uuid
+  bookingId          String   @db.Uuid
+  teacherId          String?  @db.Uuid
+  note               String?
+  slotIds            String[] @db.Uuid
+  reopenPreviousSlot Boolean  @default(false)
+  selectedSlotId     String?  @db.Uuid
+  closedAt           DateTime? @db.Timestamptz(3)
+  booking            Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, closedAt])
+}
+
+model ScheduleNotice {
+  id            String        @id
+  recipientId   String        @db.Uuid
+  text          String
+  state         ReminderState @default(PENDING)
+  attempts      Int           @default(0)
+  nextAttemptAt DateTime      @default(now()) @db.Timestamptz(3)
+  claimedAt     DateTime?     @db.Timestamptz(3)
+
+  @@index([state, nextAttemptAt])
 }
 
 model BookingMove {

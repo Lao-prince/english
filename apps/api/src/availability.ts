@@ -34,6 +34,11 @@ export function sameLessonDay(now: Date, startsAt: Date, timeZone: string) {
 
 const activeBookings = { where: { cancelledAt: null }, take: 1 };
 const slotTimes = { startsAt: true, endsAt: true } as const;
+type ScheduleAccount = { id: string; role: 'TEACHER' | 'STUDENT' };
+type ProposalInput = { requestId: string; note: string } |
+  { requestId: string; slotIds: string[]; reopenPreviousSlot: boolean };
+const noticeDate = (startsAt: Date, timeZone: string) =>
+  `${new Intl.DateTimeFormat('ru-RU', { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(startsAt)} (${timeZone})`;
 const moveHistory = {
   orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
   select: { id: true, fromStartsAt: true, fromEndsAt: true, toStartsAt: true, toEndsAt: true, createdAt: true },
@@ -47,6 +52,55 @@ export function availability(prisma: PrismaClient) {
       await tx.$executeRaw`LOCK TABLE "AvailabilitySlot" IN SHARE ROW EXCLUSIVE MODE`;
       return write(tx);
     }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  async function move(tx: Prisma.TransactionClient, id: string, teacherId: string, input: { requestId: string; slotId: string; reopenPreviousSlot: boolean }) {
+    const previous = await tx.bookingMove.findUnique({ where: { id: input.requestId } });
+    if (previous) {
+      if (previous.bookingId !== id || previous.teacherId !== teacherId || previous.toSlotId !== input.slotId ||
+          previous.reopenedPreviousSlot !== input.reopenPreviousSlot) {
+        throw new ScheduleError(409, 'This reschedule request ID is already in use.');
+      }
+      return previous;
+    }
+    const booking = await tx.booking.findUnique({ where: { id }, include: { slot: { select: slotTimes } } });
+    if (!booking) throw new ScheduleError(404, 'This booking does not exist.');
+    const now = new Date();
+    if (booking.cancelledAt || booking.completedAt || booking.slot.startsAt <= now) {
+      throw new ScheduleError(409, 'Only upcoming lessons can be rescheduled.');
+    }
+    if (booking.slotId === input.slotId) throw new ScheduleError(409, 'Choose a different slot.');
+    const target = await tx.availabilitySlot.findUnique({
+      where: { id: input.slotId }, include: { bookings: activeBookings },
+    });
+    if (!target) throw new ScheduleError(404, 'This slot does not exist.');
+    if (target.closedAt || target.startsAt <= new Date() || target.bookings.length) {
+      throw new ScheduleError(409, 'This time is no longer available.');
+    }
+    await tx.booking.update({ where: { id }, data: {
+      slotId: target.id, originalSlotId: booking.originalSlotId ?? booking.slotId,
+    } });
+    await tx.availabilitySlot.update({ where: { id: booking.slotId }, data: {
+      closedAt: input.reopenPreviousSlot ? null : now,
+    } });
+    return tx.bookingMove.create({ data: {
+      id: input.requestId, bookingId: id, teacherId, fromSlotId: booking.slotId, toSlotId: target.id,
+      fromStartsAt: booking.slot.startsAt, fromEndsAt: booking.slot.endsAt,
+      toStartsAt: target.startsAt, toEndsAt: target.endsAt, reopenedPreviousSlot: input.reopenPreviousSlot,
+      createdAt: now,
+    } });
+  }
+
+  async function ownedBooking(tx: Prisma.TransactionClient, id: string, account: ScheduleAccount) {
+    const booking = await tx.booking.findFirst({
+      where: { id, studentId: account.role === 'STUDENT' ? account.id : undefined },
+      include: {
+        slot: { select: { startsAt: true, timeZone: true } },
+        student: { select: { displayName: true, telegramName: true } },
+      },
+    });
+    if (!booking) throw new ScheduleError(404, 'This booking does not exist.');
+    return booking;
   }
 
   return {
@@ -169,42 +223,85 @@ export function availability(prisma: PrismaClient) {
         return { id, cancelledAt, reopenedSlot: reopenSlot, reason: sharedReason };
       });
     },
-    reschedule(id: string, teacherId: string, input: { requestId: string; slotId: string; reopenPreviousSlot: boolean }) {
+    async proposal(id: string, account: ScheduleAccount) {
+      const booking = await ownedBooking(prisma, id, account);
+      const current = await prisma.rescheduleProposal.findFirst({ where: { bookingId: id, closedAt: null } });
+      if (!current) return { proposal: null, timeZone: booking.slot.timeZone };
+      const options = await slots.findMany({
+        where: { id: { in: current.slotIds } }, orderBy: { startsAt: 'asc' },
+        select: { id: true, startsAt: true, endsAt: true, closedAt: true, bookings: activeBookings },
+      });
+      return {
+        timeZone: booking.slot.timeZone,
+        proposal: {
+          id: current.id, note: current.note,
+          options: options.map(({ id: slotId, startsAt, endsAt, closedAt, bookings }) => ({
+            id: slotId, startsAt, endsAt, available: !closedAt && !bookings.length && startsAt > new Date(),
+          })),
+        },
+      };
+    },
+    propose(id: string, account: ScheduleAccount, input: ProposalInput) {
       return writeCalendar(async (tx) => {
-        const previous = await tx.bookingMove.findUnique({ where: { id: input.requestId } });
+        const booking = await ownedBooking(tx, id, account);
+        const teacher = account.role === 'TEACHER';
+        const note = 'note' in input ? input.note.trim() : null;
+        const slotIds = 'slotIds' in input ? [...input.slotIds].sort() : [];
+        const reopenPreviousSlot = 'reopenPreviousSlot' in input && input.reopenPreviousSlot;
+        if (teacher !== ('slotIds' in input) || (!teacher && !note)) throw new ScheduleError(400, 'Invalid reschedule proposal.');
+        const previous = await tx.rescheduleProposal.findUnique({ where: { id: input.requestId } });
         if (previous) {
-          if (previous.bookingId !== id || previous.teacherId !== teacherId || previous.toSlotId !== input.slotId ||
-              previous.reopenedPreviousSlot !== input.reopenPreviousSlot) {
-            throw new ScheduleError(409, 'This reschedule request ID is already in use.');
-          }
-          return previous;
+          if (previous.bookingId !== id || previous.teacherId !== (teacher ? account.id : null) ||
+              previous.note !== note || previous.reopenPreviousSlot !== reopenPreviousSlot ||
+              previous.slotIds.join() !== slotIds.join()) throw new ScheduleError(409, 'This reschedule request ID is already in use.');
+          return { id: previous.id };
         }
-        const booking = await tx.booking.findUnique({ where: { id }, include: { slot: { select: slotTimes } } });
-        if (!booking) throw new ScheduleError(404, 'This booking does not exist.');
         const now = new Date();
         if (booking.cancelledAt || booking.completedAt || booking.slot.startsAt <= now) {
           throw new ScheduleError(409, 'Only upcoming lessons can be rescheduled.');
         }
-        if (booking.slotId === input.slotId) throw new ScheduleError(409, 'Choose a different slot.');
-        const target = await tx.availabilitySlot.findUnique({
-          where: { id: input.slotId }, include: { bookings: activeBookings },
+        const options = await tx.availabilitySlot.findMany({
+          where: { id: { in: slotIds }, closedAt: null, startsAt: { gt: now }, bookings: { none: { cancelledAt: null } } },
+          select: { startsAt: true, timeZone: true }, orderBy: { startsAt: 'asc' },
         });
-        if (!target) throw new ScheduleError(404, 'This slot does not exist.');
-        if (target.closedAt || target.startsAt <= new Date() || target.bookings.length) {
-          throw new ScheduleError(409, 'This time is no longer available.');
+        if (options.length !== slotIds.length) throw new ScheduleError(409, 'This time is no longer available.');
+        await tx.rescheduleProposal.updateMany({ where: { bookingId: id, closedAt: null }, data: { closedAt: now } });
+        await tx.rescheduleProposal.create({ data: {
+          id: input.requestId, bookingId: id, teacherId: teacher ? account.id : null, note, slotIds, reopenPreviousSlot,
+        } });
+        const recipientId = teacher ? booking.studentId :
+          (await tx.user.findFirst({ where: { role: 'TEACHER' }, select: { id: true } }))?.id;
+        const studentName = booking.student.displayName ?? booking.student.telegramName ?? 'Ученик';
+        const originalTime = noticeDate(booking.slot.startsAt, booking.slot.timeZone);
+        if (recipientId) await tx.scheduleNotice.create({ data: {
+          id: `${input.requestId}:proposed`, recipientId,
+          text: teacher
+            ? `English Space: новое время для урока ${originalTime}. Откройте «Занятия» и выберите вариант.\n${options.map((slot) => noticeDate(slot.startsAt, slot.timeZone)).join('\n')}`
+            : `English Space: ${studentName} просит перенести урок ${originalTime}. Пожелания доступны в карточке занятия.`,
+        } });
+        return { id: input.requestId };
+      });
+    },
+    acceptProposal(id: string, account: ScheduleAccount, proposalId: string, slotId: string) {
+      return writeCalendar(async (tx) => {
+        const booking = await ownedBooking(tx, id, account);
+        const offer = await tx.rescheduleProposal.findUnique({ where: { id: proposalId } });
+        if (!offer || offer.bookingId !== id || !offer.teacherId || !offer.slotIds.includes(slotId) ||
+            (offer.closedAt && offer.selectedSlotId !== slotId)) throw new ScheduleError(409, 'This proposal is no longer available.');
+        const result = await move(tx, id, offer.teacherId, {
+          requestId: offer.id, slotId, reopenPreviousSlot: offer.reopenPreviousSlot,
+        });
+        if (!offer.closedAt) {
+          await tx.rescheduleProposal.update({
+            where: { id: offer.id }, data: { closedAt: new Date(), selectedSlotId: slotId },
+          });
+          const target = await tx.availabilitySlot.findUniqueOrThrow({ where: { id: slotId }, select: { timeZone: true } });
+          await tx.scheduleNotice.create({ data: {
+            id: `${offer.id}:accepted`, recipientId: offer.teacherId,
+            text: `English Space: ${booking.student.displayName ?? booking.student.telegramName ?? 'Ученик'} — новое время урока подтверждено: ${noticeDate(result.toStartsAt, target.timeZone)}.`,
+          } });
         }
-        await tx.booking.update({ where: { id }, data: {
-          slotId: target.id, originalSlotId: booking.originalSlotId ?? booking.slotId,
-        } });
-        await tx.availabilitySlot.update({ where: { id: booking.slotId }, data: {
-          closedAt: input.reopenPreviousSlot ? null : now,
-        } });
-        return tx.bookingMove.create({ data: {
-          id: input.requestId, bookingId: id, teacherId, fromSlotId: booking.slotId, toSlotId: target.id,
-          fromStartsAt: booking.slot.startsAt, fromEndsAt: booking.slot.endsAt,
-          toStartsAt: target.startsAt, toEndsAt: target.endsAt, reopenedPreviousSlot: input.reopenPreviousSlot,
-          createdAt: now,
-        } });
+        return result;
       });
     },
     async history(studentId: string) {
@@ -235,14 +332,16 @@ export function availability(prisma: PrismaClient) {
         select: {
           id: true, slotId: true, slot: { select: { startsAt: true, endsAt: true, timeZone: true } },
           moves: moveHistory,
+          rescheduleProposals: { where: { closedAt: null }, take: 1, select: { teacherId: true } },
           student: teacher ? { select: {
             id: true, telegramId: true, displayName: true, telegramName: true, telegramUsername: true, telegramAvatarUrl: true,
           } } : false,
         },
       });
-      return bookings.map(({ id, slotId, slot, student, moves }) => ({
+      return bookings.map(({ id, slotId, slot, student, moves, rescheduleProposals }) => ({
         id, slotId, startsAt: slot.startsAt, endsAt: slot.endsAt,
         ...(moves.length && { moves }),
+        ...(rescheduleProposals.length && { reschedulePending: rescheduleProposals[0].teacherId ? 'OFFER' : 'REQUEST' }),
         ...(student
           ? {
             studentReference: student.telegramId?.toString() ?? student.id,

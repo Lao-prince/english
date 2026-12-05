@@ -1,5 +1,18 @@
 # English Space interface
 
+## Design tokens
+
+`src/tokens.css` is the source for color, type, spacing, and corner values. Components in `src/styles.css` consume the tokens. The browser uses the light or dark palette, and verified Telegram theme colors still adapt the semantic palette.
+
+| Category | Values and usage |
+| --- | --- |
+| Color | Pink `#FFCDE6` for selected navigation and small accents. Semantic roles distinguish the canvas, surfaces, text, controls, links, focus and status feedback in both themes. |
+| Type | A system sans-serif stack with Cyrillic support. Use 14 px for labels and supporting text, 16 px for body, 20 px for section titles, and 32 px for the access-page title. Line heights are 20, 24, 28 and 40 px respectively. |
+| Spacing | Use 4, 8, 12, 16, 20, 24, 28 and 32 px via `--space-1` through `--space-8`. A filled container's padding on an axis is at least as large as its gap on that axis. For example, cards have 12 px padding and a 12 px gap. System safe-area insets add to the layout padding. |
+| Corners | All filled surfaces use the 8 px `--radius-filled` token. Circular status dots are glyphs rather than surfaces. |
+
+Section labels stay visible in navigation. The workspace title is visually hidden and still receives focus on route changes. Functional section headings remain visible. Token extraction follows the public [Impeccable Extract workflow](https://impeccable.style/docs/extract/).
+
 ## Calendar update
 
 Schedule and Lessons share a local-date selection, a compact week strip, and an expandable month. A marker shows which dates have entries in the current view. The selected date controls the lesson cards and the teacher's slot form. The existing mobile navigation uses an inset, floating dock with the original English Space pink accent.
@@ -29,6 +42,8 @@ Use one foundation for spacing, type, color and controls. Split the three existi
 Schedule is the default view. Query links preserve browser Back and Forward, leave Telegram's launch fragment intact, and work under the existing production static server. Active links use `aria-current`, a visible marker and a stronger label. Mobile uses a fixed dock. Tablet and desktop use navigation in the page header.
 
 ## Foundations and components
+
+The lesson calendar uses semantic tokens for the selected date, lessons, availability, and actions awaiting a reply. A bar marks a lesson, a small square marks availability, and an outlined circle marks an incoming reschedule request or offer on the original lesson date. The legend and accessible date labels name each marker. The week strip expands to a month, and the upcoming list separates dates and leads each lesson with its time. Calendar entries use the viewer's local time zone. [Apple Calendar views](https://support.apple.com/en-asia/guide/iphone/iphfd1054569/ios) · [Scheduled reminders in Apple Calendar](https://support.apple.com/en-lamr/guide/iphone/iph14f1d32a5/ios)
 
 - Warm neutral surfaces, aubergine text and muted violet actions. Dark mode follows Telegram when present, with the operating system preference as the fallback.
 - System typography with a display serif for page titles, a compact scale for headings and labels, and tabular numerals for the schedule.

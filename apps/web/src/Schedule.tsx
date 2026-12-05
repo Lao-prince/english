@@ -1,3 +1,4 @@
+import { ReschedulePanel } from './ReschedulePanel';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Badge, Button, EmptyState, Field, Icon, IconButton, LoadingState, Notice, Panel } from './ui';
 import { LessonHistory } from './LessonHistory';
@@ -5,12 +6,13 @@ import { LessonMoves, type LessonMove } from './LessonMoves';
 import { StudentAvatar } from './StudentAvatar';
 import { apiMessage } from './apiMessage';
 import { LessonTime } from './LessonTime';
-import { LessonCalendar, localDateKey } from './LessonCalendar';
+import { LessonCalendar, localDateKey, type CalendarMarker } from './LessonCalendar';
 
 type Slot = { id: string; startsAt: string; endsAt: string; timeZone: string };
 type Booking = Pick<Slot, 'id' | 'startsAt' | 'endsAt'> & {
   slotId: string; studentReference?: string; studentDisplayName?: string | null; cancellationChargeApplies?: boolean;
   moves?: LessonMove[];
+  reschedulePending?: 'OFFER' | 'REQUEST';
   studentAvatarUrl?: string | null;
 };
 const endpoint = '/api/schedule/slots';
@@ -23,16 +25,21 @@ const fullDay = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' });
 export function Schedule({ teacher, token, view }: {
   teacher: boolean; token: string; view: 'schedule' | 'lessons' | 'students' | 'subscription';
 }) {
+  const [linkedMove] = useState(() => {
+    if (teacher) return null;
+    const data = window.Telegram?.WebApp?.initData ?? '';
+    const parts = new URLSearchParams(data).get('start_param')?.split('_');
+    if (parts?.length !== 4 || parts[0] !== 'move' ||
+        !parts.slice(1).every((part) => /^[a-f0-9-]{36}$/.test(part))) return null;
+    return { bookingId: parts[1], proposalId: parts[2], slotId: parts[3] };
+  });
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [selected, setSelected] = useState<{ slotId: string; requestId: string } | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [cancellationReason, setCancellationReason] = useState('');
   const [reopenSlot, setReopenSlot] = useState(false);
-  const [moving, setMoving] = useState<string | null>(null);
-  const [destination, setDestination] = useState('');
-  const [reopenPreviousSlot, setReopenPreviousSlot] = useState(false);
-  const pendingMove = useRef<{ key: string; requestId: string } | null>(null);
+  const [moving, setMoving] = useState<string | null>(linkedMove?.bookingId ?? null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,7 +58,22 @@ export function Schedule({ teacher, token, view }: {
   const nearest = bookings?.[0];
   const calendarVisible = view === 'lessons' || view === 'schedule';
   const entries = (view === 'lessons' ? bookings : slots) ?? [];
-  const markedDates = new Set(entries.map(keyFor));
+  const needsReply = (booking: Booking) => booking.reschedulePending === (teacher ? 'REQUEST' : 'OFFER');
+  const markers = new Map<string, Set<CalendarMarker>>();
+  function markDate(entry: Slot | Booking, marker: CalendarMarker) {
+    const key = keyFor(entry);
+    const dayMarkers = markers.get(key) ?? new Set<CalendarMarker>();
+    dayMarkers.add(marker);
+    markers.set(key, dayMarkers);
+  }
+  if (view === 'lessons') {
+    for (const booking of bookings ?? []) {
+      markDate(booking, 'lesson');
+      if (needsReply(booking)) markDate(booking, 'action');
+    }
+  } else if (view === 'schedule') {
+    for (const slot of slots ?? []) markDate(slot, 'availability');
+  }
   const nextEntry = entries.find((entry) => keyFor(entry) > dayKey) ?? entries.find((entry) => keyFor(entry) !== dayKey);
 
   useEffect(() => {
@@ -129,21 +151,6 @@ export function Schedule({ teacher, token, view }: {
     setNotice(result.reopenedSlot ? 'Урок отменён. Время снова доступно для записи.' : 'Урок отменён. Время закрыто для записи.');
   }
 
-  async function reschedule(event: FormEvent<HTMLFormElement>, bookingId: string) {
-    event.preventDefault();
-    const key = JSON.stringify([bookingId, destination, reopenPreviousSlot]);
-    if (pendingMove.current?.key !== key) pendingMove.current = { key, requestId: crypto.randomUUID() };
-    const response = await mutate(`/api/schedule/bookings/${bookingId}/reschedule`, {
-      slotId: destination, reopenPreviousSlot, requestId: pendingMove.current.requestId,
-    });
-    if (!response) return;
-    const result: { toStartsAt: string } = await response.json();
-    setDay(new Date(result.toStartsAt));
-    pendingMove.current = null;
-    setMoving(null);
-    setNotice('Урок перенесён.');
-  }
-
   return (
     <section className="schedule-stack" hidden={!calendarVisible} aria-label="Расписание уроков">
       {!teacher && view === 'lessons' && nearest && (
@@ -162,7 +169,7 @@ export function Schedule({ teacher, token, view }: {
       <LessonCalendar key={view} selected={day} onSelect={(value) => {
         setDay(value);
         if (!teacher && view === 'lessons') setAllUpcoming(false);
-      }} marked={markedDates} />
+      }} markers={markers} />
       <div className="section-tools">
         <p className="muted">Часовой пояс: <strong>{viewerZoneLabel}</strong></p>
         <IconButton icon="refresh" label="Обновить расписание" variant="quiet" onClick={() => {
@@ -239,19 +246,22 @@ export function Schedule({ teacher, token, view }: {
           {showAll ? 'Свободное время есть в разделе «Запись», когда его открывает преподаватель.' : 'Выберите другой день в календаре.'}
         </EmptyState>}
         {!!visibleBookings?.length && (
-          <ul className="lesson-cards">{visibleBookings.map((booking) => (
+          <ul className="lesson-cards">{visibleBookings.map((booking, index) => (
               <li key={booking.id} className="item-row lesson-row lesson-card lesson-card--booked">
+                {showAll && (index === 0 || keyFor(visibleBookings[index - 1]) !== keyFor(booking)) &&
+                  <h3 className="agenda-date">{fullDay.format(new Date(booking.startsAt))}</h3>}
+                <p className="agenda-time"><LessonTime {...booking} /></p>
                 <div className="lesson-card-main">
                   {teacher ? <StudentAvatar name={booking.studentDisplayName} url={booking.studentAvatarUrl} /> :
                     <span className="icon-tile"><Icon name="lessons" /></span>}
                   <div>
                     <p className="item-title">{booking.studentDisplayName ?? 'Урок английского'}</p>
-                    {showAll && <p className="muted">{fullDay.format(new Date(booking.startsAt))}</p>}
-                    <p className="muted"><LessonTime {...booking} /></p>
-                    {!teacher && <Badge>Предстоит</Badge>}
                     {booking.studentReference && !booking.studentDisplayName && <p className="muted">ID ученика: {booking.studentReference}</p>}
                   </div>
                 </div>
+                {needsReply(booking) && <p className="agenda-action">
+                  {teacher ? 'Ученик просит перенести урок' : 'Преподаватель предложил новое время'}
+                </p>}
                 {teacher && (cancelling === booking.id ? (
                   <form className="confirmation" onSubmit={(event) => void teacherCancel(event, booking.id)}>
                     <p>Урок будет отменён без списания занятия у ученика.</p>
@@ -273,11 +283,9 @@ export function Schedule({ teacher, token, view }: {
                   <Button variant="quiet" disabled={busy} onClick={() => {
                     setMoving(booking.id);
                     setCancelling(null);
-                    setDestination('');
-                    setReopenPreviousSlot(false);
                     setNotice('');
                     setError('');
-                  }}>Перенести</Button>
+                  }}>{booking.reschedulePending === 'REQUEST' ? 'Запрос на перенос' : 'Предложить перенос'}</Button>
                   <Button variant="quiet" disabled={busy} onClick={() => {
                     setMoving(null);
                     setCancelling(booking.id);
@@ -287,31 +295,21 @@ export function Schedule({ teacher, token, view }: {
                     setError('');
                   }}>Отменить урок</Button>
                 </div>)}
-                {teacher && moving === booking.id && (
-                  <form className="confirmation" onSubmit={(event) => void reschedule(event, booking.id)}>
-                    {slots?.length ? <>
-                      <Field label="Новое время">
-                        <select required value={destination} disabled={busy} onChange={(event) => setDestination(event.target.value)}>
-                          <option value="">Выберите свободный слот</option>
-                          {slots.map((slot) => (
-                            <option key={slot.id} value={slot.id}>{display.format(new Date(slot.startsAt))}</option>
-                          ))}
-                        </select>
-                      </Field>
-                      <label className="actions">
-                        <input type="checkbox" checked={reopenPreviousSlot} disabled={busy}
-                          onChange={(event) => setReopenPreviousSlot(event.target.checked)} />
-                        Снова открыть прежнее время для записи
-                      </label>
-                    </> : <p className="muted">Свободных слотов нет. Сначала добавьте время в разделе «Слоты».</p>}
-                    <div className="actions">
-                      <Button type="submit" variant="primary" disabled={busy || !destination || !slots?.some(({ id }) => id === destination)}>
-                        Подтвердить перенос
-                      </Button>
-                      <Button variant="quiet" disabled={busy} onClick={() => setMoving(null)}>Назад</Button>
-                    </div>
-                  </form>
+                {!teacher && moving !== booking.id && cancelling !== booking.id && (
+                  <Button variant={booking.reschedulePending === 'OFFER' ? 'primary' : 'quiet'}
+                    onClick={() => { setMoving(booking.id); setCancelling(null); }}>
+                    {booking.reschedulePending === 'OFFER' ? 'Выбрать новое время' : 'Запросить перенос'}
+                  </Button>
                 )}
+                {moving === booking.id && <ReschedulePanel key={booking.id} teacher={teacher} token={token}
+                  preferred={linkedMove?.bookingId === booking.id ? linkedMove : undefined}
+                  bookingId={booking.id} slots={slots ?? []} close={() => setMoving(null)}
+                  changed={(message, startsAt) => {
+                    setMoving(null);
+                    if (startsAt) setDay(new Date(startsAt));
+                    setNotice(message);
+                    setRevision((value) => value + 1);
+                  }} />}
                 {!teacher && (cancelling === booking.id ? (
                   <div className="confirmation">
                     <Notice tone={booking.cancellationChargeApplies ? 'warning' : 'info'}>
@@ -337,7 +335,7 @@ export function Schedule({ teacher, token, view }: {
                   </div>
                 ) : <Button variant="quiet" disabled={busy}
                   aria-label={`Отменить урок на ${display.format(new Date(booking.startsAt))}`}
-                  onClick={() => { setCancelling(booking.id); setNotice(''); setError(''); }}>Отменить урок</Button>)}
+                  onClick={() => { setMoving(null); setCancelling(booking.id); setNotice(''); setError(''); }}>Отменить урок</Button>)}
                 {!!booking.moves?.length && <LessonMoves moves={booking.moves} />}
               </li>
           ))}</ul>

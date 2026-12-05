@@ -2,14 +2,17 @@ type Result =
   | { state: 'SENT' | 'FAILED' | 'UNKNOWN' }
   | { state: 'PENDING'; retrySeconds: number };
 
-export async function sendReminder(token: string, chatId: bigint, text: string, post = fetch): Promise<Result> {
+export async function sendReminder(token: string, chatId: bigint, text: string, post = fetch,
+  buttons?: { text: string; url: string }[]): Promise<Result> {
   const id = Number(chatId);
   if (!Number.isSafeInteger(id) || id <= 0) return { state: 'FAILED' };
   try {
     const response = await post(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: id, text }),
+      body: JSON.stringify({
+        chat_id: id, text, ...(buttons?.length && { reply_markup: { inline_keyboard: buttons.map((button) => [button]) } }),
+      }),
       signal: AbortSignal.timeout(8000),
       redirect: 'error',
     });

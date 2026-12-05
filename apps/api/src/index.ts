@@ -5,6 +5,7 @@ import { creditRoutes } from './credit-routes.js';
 import { creditLedger } from './credits.js';
 import { invitations } from './invitations.js';
 import { lessonReminders } from './lesson-reminders.js';
+import { scheduleNotices } from './schedule-notices.js';
 import { scheduleRoutes } from './schedule.js';
 import { studentRoutes } from './student-routes.js';
 import { studentRoster } from './students.js';
@@ -42,8 +43,10 @@ app.register(authRoutes, {
   }),
 });
 let stopReminders: (() => Promise<void>) | undefined;
+let stopNotices: (() => Promise<void>) | undefined;
 app.addHook('onClose', async () => {
   await stopReminders?.();
+  await stopNotices?.();
   await prisma.$disconnect();
 });
 app.register(scheduleRoutes, { prefix: '/api/schedule', prisma, secret });
@@ -60,6 +63,10 @@ app.register(creditRoutes, {
 
 try {
   await app.listen({ host: process.env.API_HOST ?? '127.0.0.1', port: 3000 });
+  if (process.env.NODE_ENV === 'production' && botToken) {
+    stopNotices = scheduleNotices(prisma, botToken, () => app.log.warn('Schedule notice cycle failed'),
+      process.env.TELEGRAM_BOT_USERNAME?.trim());
+  }
   if (process.env.NODE_ENV === 'production' && process.env.LESSON_REMINDERS_ENABLED === 'true' && botToken) {
     stopReminders = lessonReminders(prisma, botToken, () => app.log.warn('Lesson reminder cycle failed'));
   }

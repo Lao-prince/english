@@ -15,8 +15,17 @@ function shiftDay(value: Date, days: number) {
   return new Date(value.getFullYear(), value.getMonth(), value.getDate() + days, 12);
 }
 
-export function LessonCalendar({ selected, onSelect, marked }: {
-  selected: Date; onSelect: (value: Date) => void; marked: Set<string>;
+const markerLabels = {
+  lesson: 'есть уроки',
+  availability: 'есть свободное время',
+  action: 'есть перенос, который требует ответа',
+};
+const markerNames = { lesson: 'Урок', availability: 'Свободное время', action: 'Нужен ответ' };
+
+export type CalendarMarker = keyof typeof markerLabels;
+
+export function LessonCalendar({ selected, onSelect, markers }: {
+  selected: Date; onSelect: (value: Date) => void; markers: Map<string, Set<CalendarMarker>>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [monthOffset, setMonthOffset] = useState(0);
@@ -27,6 +36,9 @@ export function LessonCalendar({ selected, onSelect, marked }: {
   const first = expanded ? month : shiftDay(selected, -((selected.getDay() + 6) % 7));
   const empty = expanded ? (month.getDay() + 6) % 7 : 0;
   const count = expanded ? new Date(month.getFullYear(), month.getMonth() + 1, 0, 12).getDate() : 7;
+  const visibleMarkers = new Set(
+    Array.from({ length: count }, (_, index) => [...(markers.get(localDateKey(shiftDay(first, index))) ?? [])]).flat(),
+  );
 
   function select(value: Date) {
     onSelect(value);
@@ -56,17 +68,25 @@ export function LessonCalendar({ selected, onSelect, marked }: {
         {Array.from({ length: count }, (_, index) => {
           const day = shiftDay(first, index);
           const key = localDateKey(day);
-          const hasEntries = marked.has(key);
+          const dayMarkers = [...(markers.get(key) ?? [])];
           return <button key={key} type="button" className="calendar-day" aria-pressed={key === selectedKey}
             aria-current={key === todayKey ? 'date' : undefined}
-            aria-label={`${fullDay.format(day)}${hasEntries ? ', есть занятия или свободное время' : ''}`}
+            aria-label={[fullDay.format(day), ...dayMarkers.map((marker) => markerLabels[marker])].join(', ')}
             onClick={() => select(day)}>
             {!expanded && <span className="calendar-weekday">{shortDay.format(day)}</span>}
             <span className="calendar-number">{day.getDate()}</span>
-            <span className={hasEntries ? 'calendar-dot calendar-dot--marked' : 'calendar-dot'} aria-hidden="true" />
+            <span className="calendar-markers" aria-hidden="true">
+              {dayMarkers.map((marker) => <span className={`calendar-marker calendar-marker--${marker}`} key={marker} />)}
+            </span>
           </button>;
         })}
       </div>
+      {visibleMarkers.size > 0 && <ul className="calendar-legend">
+        {[...visibleMarkers].map((marker) => <li key={marker}>
+          <span className={`calendar-marker calendar-marker--${marker}`} aria-hidden="true" />
+          {markerNames[marker]}
+        </li>)}
+      </ul>}
       <div className="section-tools calendar-footer">
         <strong>{fullDay.format(selected)}</strong>
         {selectedKey !== todayKey && <Button variant="quiet" onClick={() => select(today)}>Сегодня</Button>}

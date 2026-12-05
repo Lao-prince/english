@@ -73,9 +73,7 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
         </nav>
       </header>
       <main className="content" id="main-content" {...fieldValidation}>
-        <div className="page-heading">
-          <h1 ref={heading} tabIndex={-1}>{current.title}</h1>
-        </div>
+        <h1 className="sr-only" ref={heading} tabIndex={-1}>{current.title}</h1>
         <Schedule teacher={teacher} token={token} view={current.id} />
         {!teacher && current.id === 'subscription' && <CreditLedger token={token} />}
         {teacher && <div className="schedule-grid" hidden={current.id !== 'students'}>
