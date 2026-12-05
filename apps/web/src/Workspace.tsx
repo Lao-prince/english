@@ -24,6 +24,7 @@ export function Brand() {
 
 export function Workspace({ teacher, token }: { teacher: boolean; token: string }) {
   const [requested, setRequested] = useState(readView);
+  const [todayRequest, setTodayRequest] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
   const allowed = teacher ? teacherViews : studentViews;
@@ -56,25 +57,36 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
   return (
     <div className="workspace">
       <header className="app-header">
-        <nav className="app-nav" aria-label="Разделы приложения">
-          {allowed.map(({ id, label, icon }) => (
-            <a href={viewUrl(id).href} key={id} aria-current={current.id === id ? 'page' : undefined}
-              onClick={(event) => {
-                if (event.button || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-                event.preventDefault();
-                if (id === current.id) return;
-                window.history.pushState(null, '', viewUrl(id));
-                moveFocus.current = true;
-                setRequested(id);
-              }}>
-              <span className="nav-icon"><Icon name={icon} /></span><span>{label}</span>
-            </a>
-          ))}
-        </nav>
+        <div className="app-dock">
+          <nav className="app-nav" aria-label="Разделы приложения">
+            {allowed.map(({ id, label, icon }) => (
+              <a href={viewUrl(id).href} key={id} aria-current={current.id === id ? 'page' : undefined}
+                onClick={(event) => {
+                  if (event.button || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+                  event.preventDefault();
+                  if (id === current.id) return;
+                  window.history.pushState(null, '', viewUrl(id));
+                  moveFocus.current = true;
+                  setRequested(id);
+                }}>
+                <span className="nav-icon"><Icon name={icon} /></span><span>{label}</span>
+              </a>
+            ))}
+          </nav>
+          <button type="button" className="dock-today" aria-label="Показать занятия на сегодня" onClick={() => {
+            if (current.id !== 'lessons') {
+              window.history.pushState(null, '', viewUrl('lessons'));
+              moveFocus.current = true;
+              setRequested('lessons');
+            }
+            window.scrollTo(0, 0);
+            setTodayRequest((value) => value + 1);
+          }}><Icon name="schedule" /></button>
+        </div>
       </header>
       <main className="content" id="main-content" {...fieldValidation}>
         <h1 className="sr-only" ref={heading} tabIndex={-1}>{current.title}</h1>
-        <Schedule teacher={teacher} token={token} view={current.id} />
+        <Schedule teacher={teacher} token={token} view={current.id} todayRequest={todayRequest} />
         {!teacher && current.id === 'subscription' && <CreditLedger token={token} />}
         {teacher && <div className="schedule-grid" hidden={current.id !== 'students'}>
           <StudentInvitations token={token} />

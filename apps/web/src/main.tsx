@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Brand, Workspace } from './Workspace';
 import { Button, Field, fieldValidation, LoadingState, Notice, Panel } from './ui';
-import { applyTelegramTheme, clearTelegramTheme, type ThemeParams } from './telegramTheme';
+import '@fontsource-variable/inter';
 import './styles.css';
 
 declare global {
@@ -11,7 +11,6 @@ declare global {
       initData: string;
       ready(): void;
       colorScheme?: 'light' | 'dark';
-      themeParams?: ThemeParams;
       viewportStableHeight?: number;
       safeAreaInset?: { top?: number; bottom: number };
       contentSafeAreaInset?: { top?: number; bottom: number };
@@ -121,7 +120,6 @@ function App() {
     const html = document.documentElement;
     const update = () => {
       html.dataset.theme = miniApp?.colorScheme ?? (systemTheme.matches ? 'dark' : 'light');
-      applyTelegramTheme(html, miniApp?.themeParams);
       if (miniApp?.viewportStableHeight) html.style.setProperty('--app-height', `${miniApp.viewportStableHeight}px`);
       const bottom = (miniApp?.safeAreaInset?.bottom ?? 0) + (miniApp?.contentSafeAreaInset?.bottom ?? 0);
       html.style.setProperty('--telegram-bottom', `${bottom}px`);
@@ -139,7 +137,6 @@ function App() {
       html.style.removeProperty('--app-height');
       html.style.removeProperty('--telegram-bottom');
       html.style.removeProperty('--telegram-top');
-      clearTelegramTheme(html);
     };
   }, []);
 

@@ -22,8 +22,8 @@ const viewerZoneLabel = new Intl.DateTimeFormat('ru-RU', { timeZone: viewerZone,
 const display = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 const fullDay = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' });
 
-export function Schedule({ teacher, token, view }: {
-  teacher: boolean; token: string; view: 'schedule' | 'lessons' | 'students' | 'subscription';
+export function Schedule({ teacher, token, view, todayRequest }: {
+  teacher: boolean; token: string; view: 'schedule' | 'lessons' | 'students' | 'subscription'; todayRequest: number;
 }) {
   const [linkedMove] = useState(() => {
     if (teacher) return null;
@@ -49,6 +49,11 @@ export function Schedule({ teacher, token, view }: {
   const [showPublisher, setShowPublisher] = useState(false);
   const [allUpcoming, setAllUpcoming] = useState(true);
   const pending = useRef<{ key: string; id: string } | null>(null);
+  useEffect(() => {
+    if (!todayRequest) return;
+    setDay(new Date());
+    setAllUpcoming(false);
+  }, [todayRequest]);
   const dayKey = localDateKey(day);
   const keyFor = (entry: Slot | Booking) => localDateKey(new Date(entry.startsAt));
   const daySlots = slots?.filter((entry) => keyFor(entry) === dayKey);
@@ -166,7 +171,7 @@ export function Schedule({ teacher, token, view }: {
           </Button>
         </Panel>
       )}
-      <LessonCalendar key={view} selected={day} onSelect={(value) => {
+      <LessonCalendar key={`${view}-${todayRequest}`} selected={day} onSelect={(value) => {
         setDay(value);
         if (!teacher && view === 'lessons') setAllUpcoming(false);
       }} markers={markers} />
