@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiMessage } from './apiMessage';
 import { Button, Field, LoadingState, Notice } from './ui';
+import { WeeklyBookingForm } from './WeeklyBookingForm';
 
 type Slot = { id: string; startsAt: string };
 const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
@@ -11,6 +12,7 @@ export function TeacherBooking({ studentId, token, close }: { studentId: string;
   const [selected, setSelected] = useState('');
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [weekly, setWeekly] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'danger' | 'success'; text: string } | null>(null);
   const pending = useRef<{ slotId: string; requestId: string } | null>(null);
 
@@ -60,6 +62,8 @@ export function TeacherBooking({ studentId, token, close }: { studentId: string;
     }
   }
 
+  if (weekly) return <WeeklyBookingForm studentId={studentId} token={token} close={close} />;
+
   return (
     <form className="confirmation" onSubmit={confirm}>
       {feedback && <Notice tone={feedback.tone}>{feedback.text}</Notice>}
@@ -72,6 +76,7 @@ export function TeacherBooking({ studentId, token, close }: { studentId: string;
         </select>
       </Field>}
       <div className="actions">
+        <Button disabled={busy} onClick={() => setWeekly(true)}>Повторять каждую неделю</Button>
         {!!slots?.length && <Button type="submit" variant="primary" disabled={busy || !selected}>Подтвердить запись</Button>}
         {feedback?.tone === 'danger' && slots === null && <Button onClick={() => {
           setFeedback(null);

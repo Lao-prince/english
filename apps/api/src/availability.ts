@@ -6,6 +6,11 @@ export type Publication = {
   durationMinutes: number;
   timeZone: string;
 };
+export type WeeklyBooking = {
+  studentId: string;
+  timeZone: string;
+  lessons: Pick<Publication, 'id' | 'startsAt'>[];
+};
 
 export class ScheduleError extends Error {
   constructor(readonly statusCode: 400 | 404 | 409, message: string) {
@@ -30,6 +35,27 @@ export function slotInterval(input: Publication) {
 export function sameLessonDay(now: Date, startsAt: Date, timeZone: string) {
   const calendar = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' });
   return calendar.format(now) === calendar.format(startsAt);
+}
+
+export function weeklyIntervals(input: WeeklyBooking) {
+  const { lessons, timeZone } = input;
+  if (lessons.length < 2 || lessons.length > 12 || new Set(lessons.map(({ id }) => id)).size !== lessons.length) {
+    throw new ScheduleError(400, 'Choose 2 to 12 distinct weekly lessons.');
+  }
+  const intervals = lessons.map((lesson) => ({ id: lesson.id, ...slotInterval({ ...lesson, timeZone, durationMinutes: 60 }) }));
+  const clock = new Intl.DateTimeFormat('en-GB', {
+    timeZone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+    hourCycle: 'h23',
+  });
+  const wallTime = (instant: Date) => {
+    const parts = Object.fromEntries(clock.formatToParts(instant).map(({ type, value }) => [type, Number(value)]));
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second, instant.getUTCMilliseconds());
+  };
+  const first = wallTime(intervals[0].startsAt);
+  if (intervals.some(({ startsAt }, index) => wallTime(startsAt) !== first + index * 7 * 86_400_000)) {
+    throw new ScheduleError(400, 'Use the same local start time each week.');
+  }
+  return intervals;
 }
 
 const activeBookings = { where: { cancelledAt: null }, take: 1 };
@@ -108,6 +134,39 @@ export function availability(prisma: PrismaClient) {
       where: { closedAt: null, startsAt: { gt: new Date() }, bookings: { none: { cancelledAt: null } } },
       orderBy: { startsAt: 'asc' },
     }),
+    bookWeekly(input: WeeklyBooking) {
+      const intervals = weeklyIntervals(input);
+      return writeCalendar(async (tx) => {
+        const { studentId, timeZone } = input;
+        const student = await tx.user.findFirst({ where: { id: studentId, role: 'STUDENT' }, select: { id: true } });
+        if (!student) throw new ScheduleError(404, 'Student account not found.');
+        const ids = intervals.map(({ id }) => id);
+        const [existingSlots, existingBookings] = await Promise.all([
+          tx.availabilitySlot.findMany({ where: { id: { in: ids } } }),
+          tx.booking.findMany({ where: { id: { in: ids } }, select: { id: true, studentId: true, slotId: true, originalSlotId: true } }),
+        ]);
+        if (existingSlots.length || existingBookings.length) {
+          const matches = intervals.every(({ id, startsAt, endsAt }) =>
+            existingSlots.some((slot) => slot.id === id && slot.timeZone === timeZone &&
+              +slot.startsAt === +startsAt && +slot.endsAt === +endsAt) &&
+            existingBookings.some((booking) => booking.id === id && booking.studentId === studentId &&
+              (booking.originalSlotId ?? booking.slotId) === id));
+          if (!matches) throw new ScheduleError(409, 'Weekly booking request IDs are already in use.');
+          return { count: intervals.length };
+        }
+        if (intervals[0].startsAt <= new Date()) throw new ScheduleError(400, 'A new slot must start in the future.');
+        const conflict = await tx.availabilitySlot.findFirst({
+          where: { closedAt: null, OR: intervals.map(({ startsAt, endsAt }) => ({
+            startsAt: { lt: endsAt }, endsAt: { gt: startsAt },
+          })) },
+          select: { id: true },
+        });
+        if (conflict) throw new ScheduleError(409, 'A weekly lesson overlaps an open slot.');
+        await tx.availabilitySlot.createMany({ data: intervals.map((interval) => ({ ...interval, timeZone })) });
+        await tx.booking.createMany({ data: ids.map((id) => ({ id, slotId: id, studentId })) });
+        return { count: intervals.length };
+      });
+    },
     async publish(input: Publication) {
       const { startsAt, endsAt } = slotInterval(input);
       return writeCalendar(async (tx) => {
@@ -312,13 +371,13 @@ export function availability(prisma: PrismaClient) {
         orderBy: [{ slot: { startsAt: 'desc' } }, { id: 'desc' }],
         take: 30,
         select: {
-          id: true, cancelledAt: true, cancelledByTeacher: true, cancellationReason: true,
+          id: true, cancelledAt: true, cancelledByTeacher: true, cancellationReason: true, chargeApplies: true,
           slot: { select: { startsAt: true, endsAt: true } },
           moves: moveHistory,
         },
       });
-      return bookings.map(({ id, cancelledAt, cancelledByTeacher, cancellationReason, slot, moves }) => ({
-        id, ...slot, cancelledAt, cancellationReason, ...(moves?.length && { moves }),
+      return bookings.map(({ id, cancelledAt, cancelledByTeacher, cancellationReason, chargeApplies, slot, moves }) => ({
+        id, ...slot, cancelledAt, cancellationReason, chargeApplies, ...(moves?.length && { moves }),
         status: cancelledByTeacher ? 'CANCELLED_BY_TEACHER' as const
           : cancelledAt ? 'CANCELLED_BY_STUDENT' as const : 'COMPLETED' as const,
       }));

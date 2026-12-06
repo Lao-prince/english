@@ -11,7 +11,7 @@ export function localDateKey(value: Date) {
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 }
 
-function shiftDay(value: Date, days: number) {
+export function shiftDay(value: Date, days: number) {
   return new Date(value.getFullYear(), value.getMonth(), value.getDate() + days, 12);
 }
 
@@ -24,8 +24,12 @@ const markerNames = { lesson: 'Урок', availability: 'Свободное вр
 
 export type CalendarMarker = keyof typeof markerLabels;
 
-export function LessonCalendar({ selected, onSelect, markers }: {
-  selected: Date; onSelect: (value: Date) => void; markers: Map<string, Set<CalendarMarker>>;
+export function startOfWeek(value: Date) {
+  return shiftDay(value, -((value.getDay() + 6) % 7));
+}
+
+export function LessonCalendar({ selected, onSelect, markers, weekOnly }: {
+  selected: Date; onSelect: (value: Date) => void; markers: Map<string, Set<CalendarMarker>>; weekOnly?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [monthOffset, setMonthOffset] = useState(0);
@@ -33,7 +37,7 @@ export function LessonCalendar({ selected, onSelect, markers }: {
   const todayKey = localDateKey(today);
   const selectedKey = localDateKey(selected);
   const month = new Date(selected.getFullYear(), selected.getMonth() + monthOffset, 1, 12);
-  const first = expanded ? month : shiftDay(selected, -((selected.getDay() + 6) % 7));
+  const first = expanded ? month : startOfWeek(selected);
   const empty = expanded ? (month.getDay() + 6) % 7 : 0;
   const count = expanded ? new Date(month.getFullYear(), month.getMonth() + 1, 0, 12).getDate() : 7;
   const visibleMarkers = new Set(
@@ -49,12 +53,13 @@ export function LessonCalendar({ selected, onSelect, markers }: {
   return (
     <section className="lesson-calendar" aria-label="Календарь занятий">
       <div className="calendar-toolbar">
+        {weekOnly ? <strong>{monthLabel.format(selected)}</strong> :
         <Button variant="quiet" className="calendar-toggle" aria-expanded={expanded} aria-controls="lesson-calendar-days"
           onClick={() => { setMonthOffset(0); setExpanded(!expanded); }}>
           <Icon name="schedule" />
           <span>{monthLabel.format(expanded ? month : selected)}</span>
           <Icon name={expanded ? 'up' : 'down'} />
-        </Button>
+        </Button>}
         <div className="actions calendar-arrows">
           <IconButton icon="left" label={expanded ? 'Предыдущий месяц' : 'Предыдущая неделя'} variant="quiet"
             onClick={() => expanded ? setMonthOffset((value) => value - 1) : select(shiftDay(selected, -7))} />
@@ -62,7 +67,7 @@ export function LessonCalendar({ selected, onSelect, markers }: {
             onClick={() => expanded ? setMonthOffset((value) => value + 1) : select(shiftDay(selected, 7))} />
         </div>
       </div>
-      <div className="calendar-grid" id="lesson-calendar-days">
+      <div className="calendar-grid" id="lesson-calendar-days" data-expanded={expanded}>
         {expanded && weekdays.map((day) => <span className="calendar-weekday" key={day} aria-hidden="true">{day}</span>)}
         {Array.from({ length: empty }, (_, index) => <span key={`empty-${index}`} />)}
         {Array.from({ length: count }, (_, index) => {

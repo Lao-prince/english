@@ -6,6 +6,7 @@ import { Badge, EmptyState, LoadingState, Notice } from './ui';
 type Record = {
   id: string; startsAt: string; endsAt: string; cancelledAt: string | null;
   cancellationReason?: string | null;
+  chargeApplies?: boolean;
   moves?: LessonMove[];
   status: 'COMPLETED' | 'CANCELLED_BY_STUDENT' | 'CANCELLED_BY_TEACHER';
 };
@@ -14,7 +15,7 @@ const statuses = {
   COMPLETED: 'Проведено', CANCELLED_BY_STUDENT: 'Отменено вами', CANCELLED_BY_TEACHER: 'Отменено преподавателем',
 };
 
-export function LessonHistory({ token, revision }: { token: string; revision: number }) {
+export function LessonHistory({ token }: { token: string }) {
   const [lessons, setLessons] = useState<Record[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -33,7 +34,7 @@ export function LessonHistory({ token, revision }: { token: string; revision: nu
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [revision, token]);
+  }, [token]);
 
   return (
     <section className="list-section" aria-labelledby="lesson-history">
@@ -54,7 +55,11 @@ export function LessonHistory({ token, revision }: { token: string; revision: nu
                   <p className="muted"><LessonTime {...lesson} /></p>
                   {lesson.cancellationReason && <p className="muted">Причина: {lesson.cancellationReason}</p>}
                 </div>
-                <Badge>{statuses[lesson.status]}</Badge>
+                <div className="actions">
+                  <Badge tone={lesson.status === 'COMPLETED' ? 'success' : 'danger'}>{statuses[lesson.status]}</Badge>
+                  {lesson.status === 'CANCELLED_BY_STUDENT' && lesson.chargeApplies &&
+                    <Badge tone="warning">Платная отмена</Badge>}
+                </div>
                 {!!lesson.moves?.length && <LessonMoves moves={lesson.moves} />}
               </li>
             ))}

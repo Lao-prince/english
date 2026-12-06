@@ -13,3 +13,9 @@ All routes require a signed session for a currently approved account. `GET /api/
 Invalid input or a new slot starting in the past returns 400. New slots require 60 minutes. Missing or stale sessions return 401, student mutations return 403, missing slots return 404, and an overlap or reused ID with different details returns 409.
 
 Run `npm test` for time validation. Set `TEST_DATABASE_URL` to a separate, migrated test database to also run the PostgreSQL concurrency and retry test.
+
+## Weekly booking series
+
+A teacher selects an existing student, the first date, a local start time and 2–12 consecutive weeks. The form generates the dates in the teacher's device IANA zone. Each hour-long lesson becomes an active booking immediately and uses the existing cancellation, transfer and credit rules. A series ends after its last scheduled lesson.
+
+`POST /api/schedule/bookings/weekly` accepts `studentId`, `timeZone` and an ordered `lessons` array with an operation UUID and a canonical UTC `startsAt` per item. The server verifies the weekly cadence in the supplied zone. The calendar transaction creates the slots and owned bookings together using the existing tables and overlap constraint. Identical operation IDs retry without creating new lessons. Invalid input returns 400, an unknown student returns 404, and a collision or conflicting ID returns 409. Any conflict rolls back the full series. Nonexistent local times require a different start time.

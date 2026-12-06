@@ -3,6 +3,7 @@ import { Schedule } from './Schedule';
 import { StudentInvitations } from './StudentInvitations';
 import { StudentRoster } from './StudentRoster';
 import { CreditLedger } from './CreditLedger';
+import { LessonHistory } from './LessonHistory';
 import { fieldValidation, Icon } from './ui';
 
 const teacherViews = [
@@ -11,8 +12,8 @@ const teacherViews = [
   { id: 'students', label: 'Ученики', title: 'Ученики', icon: 'students' },
 ] as const;
 const studentViews = [
-  { id: 'lessons', label: 'Занятия', title: 'Занятия', icon: 'lessons' },
   { id: 'schedule', label: 'Запись', title: 'Запись на урок', icon: 'schedule' },
+  { id: 'lessons', label: 'Занятия', title: 'Занятия', icon: 'lessons' },
   { id: 'subscription', label: 'Абонемент', title: 'Абонемент', icon: 'subscription' },
 ] as const;
 type ViewId = (typeof teacherViews | typeof studentViews)[number]['id'];
@@ -23,7 +24,11 @@ export function Brand() {
 }
 
 export function Workspace({ teacher, token }: { teacher: boolean; token: string }) {
-  const [requested, setRequested] = useState(readView);
+  const [requested, setRequested] = useState(() => {
+    const data = window.Telegram?.WebApp?.initData ?? '';
+    const start = new URLSearchParams(data).get('start_param');
+    return readView() ?? (!teacher && start?.startsWith('move_') ? 'lessons' : null);
+  });
   const [todayRequest, setTodayRequest] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
@@ -87,7 +92,10 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
       <main className="content" id="main-content" {...fieldValidation}>
         <h1 className="sr-only" ref={heading} tabIndex={-1}>{current.title}</h1>
         <Schedule teacher={teacher} token={token} view={current.id} todayRequest={todayRequest} />
-        {!teacher && current.id === 'subscription' && <CreditLedger token={token} />}
+        {!teacher && current.id === 'subscription' && <div className="schedule-stack">
+          <CreditLedger token={token} />
+          <LessonHistory token={token} />
+        </div>}
         {teacher && <div className="schedule-grid" hidden={current.id !== 'students'}>
           <StudentInvitations token={token} />
           <StudentRoster active={current.id === 'students'} token={token} />

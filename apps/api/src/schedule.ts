@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { availability, type Publication } from './availability.js';
+import { availability, type Publication, type WeeklyBooking } from './availability.js';
 import { readSession } from './session.js';
 
 const uuid = { type: 'string', pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$' };
@@ -42,6 +42,18 @@ export async function scheduleRoutes(
   app.get('/bookings', async (request) => schedule.upcoming(accountFor(request)));
   app.get('/bookings/history', { onRequest: requireRole('STUDENT') },
     async (request) => schedule.history(accountFor(request).id));
+  app.post<{ Body: WeeklyBooking }>('/bookings/weekly', {
+    onRequest: requireRole('TEACHER'), schema: { body: {
+      type: 'object', additionalProperties: false, required: ['studentId', 'timeZone', 'lessons'],
+      properties: {
+        studentId: uuid, timeZone: publication.properties.timeZone,
+        lessons: { type: 'array', minItems: 2, maxItems: 12, items: {
+          type: 'object', additionalProperties: false, required: ['id', 'startsAt'],
+          properties: { id: uuid, startsAt: publication.properties.startsAt },
+        } },
+      },
+    } },
+  }, async (request) => schedule.bookWeekly(request.body));
   app.post<{ Body: Publication }>('/slots', { onRequest: requireRole('TEACHER'), schema: { body: publication } },
     async (request) => schedule.publish(request.body));
   app.post<{ Params: { id: string } }>('/slots/:id/close', {

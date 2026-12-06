@@ -93,12 +93,12 @@ export function ReschedulePanel({ bookingId, teacher, token, slots, close, chang
         <fieldset disabled={busy}>
           <legend>Предложите до пяти свободных слотов</legend>
           {slots.length ? <div className="reschedule-options">
-            {slots.map((slot) => <label key={slot.id} className="actions">
+            {slots.map((slot) => <label key={slot.id} className="section-tools">
+              <time className="slot-time" dateTime={slot.startsAt}>{date.format(new Date(slot.startsAt))}</time>
               <input type="checkbox" checked={selected.includes(slot.id)}
                 disabled={selected.length === 5 && !selected.includes(slot.id)}
                 onChange={(event) => setSelected(event.target.checked
                   ? [...selected, slot.id] : selected.filter((id) => id !== slot.id))} />
-              {date.format(new Date(slot.startsAt))}
             </label>)}
           </div> : <p className="muted">Свободных слотов нет. Добавьте их в разделе «Слоты».</p>}
         </fieldset>

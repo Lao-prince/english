@@ -15,7 +15,7 @@ Section labels stay visible in navigation. The workspace title is visually hidde
 
 ## Calendar update
 
-Schedule and Lessons share a local-date selection, a compact week strip, and an expandable month. A marker shows which dates have entries in the current view. The selected date controls the lesson cards and the teacher's slot form. The floating mobile dock presents the three existing destinations for each role. Its separate gradient shortcut opens today's lessons.
+Booking is the student's default view. Its expandable calendar starts the availability list at the selected date, and later availability is grouped by date. Lessons opens on the current week and groups the student's upcoming lessons under Today and dated sections. Selecting another date brings its group forward after Today. The teacher opens a slot in a modal for the selected date. Timeline rows lead with the start and end times. Calendar and modal animations honor reduced motion. The student's subscription view includes lesson history and cancellation badges.
 
 ## Previous pink redesign
 

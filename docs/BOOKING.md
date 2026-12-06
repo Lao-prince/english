@@ -14,6 +14,8 @@ Before the lesson starts, its owner may cancel. The teacher's IANA zone stored o
 
 `GET /api/schedule/bookings` gives students a `cancellationChargeApplies` preview. `POST /api/schedule/bookings/:id/cancel` accepts `{ acceptSameDayCharge: boolean }` and returns `id`, `cancelledAt`, and `chargeApplies`. The server recalculates the policy inside the transaction. A missing or foreign booking returns 404. A lesson that already started, or a same-day charge without acknowledgement, returns 409. The UI refreshes the preview after a conflict. The database persists the cancellation instant and charge classification together.
 
+The student history endpoint exposes the stored `chargeApplies` classification. The subscription history uses it to mark paid cancellations.
+
 ## Teacher cancellation
 
 Before a booked lesson starts, the teacher can cancel it from Schedule. An optional reason of up to 200 characters is visible to the student. The default closes the slot. The teacher can choose to make it available again. Cancellation is terminal and never chargeable when initiated by the teacher. The booking and slot changes commit together using the existing calendar lock.

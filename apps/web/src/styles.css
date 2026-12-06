@@ -18,6 +18,13 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .brand-mark, .icon-tile { display: inline-grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; flex: none; border-radius: var(--radius-filled); background: var(--surface-secondary); color: var(--accent); }
 .brand-mark { background: var(--info-soft); color: var(--info); font-size: var(--text-section); font-weight: var(--font-semibold); }
 .badge { color: var(--subtitle); font-size: var(--text-small); line-height: var(--leading-small); font-weight: var(--font-medium); }
+.badge--success, .badge--danger, .badge--warning { padding: var(--space-1) var(--space-2); border-radius: var(--radius-filled); }
+.badge--success { background: var(--success-soft); color: var(--success); }
+.badge--danger { background: var(--danger-soft); color: var(--danger); }
+.badge--warning { background: var(--warning-soft); color: var(--warning); }
+.slot-time { font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+.time-stack { display: grid; }
+.time-stack time:last-child { color: var(--text-secondary); font-size: var(--text-small); }
 .content { inline-size: min(100%, var(--content-width)); margin-inline: auto; padding-inline: var(--gutter); }
 .content { padding-block: calc(var(--space-8) + var(--safe-top)) calc(var(--dock-height) + var(--safe-bottom) + var(--space-8)); }
 .app-nav { display: flex; gap: var(--space-1); }
@@ -79,9 +86,23 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .student-telegram { color: var(--link); text-decoration: underline; font-size: var(--text-small); line-height: var(--leading-small); }
 .lesson-card--booked .icon-tile { background: var(--info-soft); color: var(--info); }
 .lesson-card--booked { border-inline-start: var(--space-1) solid var(--calendar-lesson); }
-.agenda-date { flex-basis: 100%; margin: 0; color: var(--text-secondary); font-size: var(--text-small); font-weight: var(--font-semibold); }
+.agenda-group { display: grid; gap: var(--space-2); }
+.agenda-date { margin: 0; color: var(--text-primary); font-size: var(--text-small); font-weight: var(--font-semibold); }
 .agenda-date::first-letter { text-transform: uppercase; }
-.agenda-time { flex-basis: 100%; color: var(--calendar-lesson); font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+.agenda-event { display: flex; flex-basis: 100%; align-items: start; gap: var(--space-3); }
+.agenda-time { flex: 0 0 3.5rem; color: var(--calendar-lesson); font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+.slot-dialog { margin: auto; inline-size: min(calc(100% - 2 * var(--gutter)), var(--reading-width)); max-block-size: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--space-8)); overflow: auto; border: var(--border-width) solid var(--border); border-radius: var(--radius-filled); background: var(--surface); color: var(--text-primary); }
+.slot-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-day, .button, .app-nav a { transition: background-color 160ms ease-out, color 160ms ease-out; }
+  .calendar-grid[data-expanded="true"], .agenda-group { animation: agenda-enter 180ms ease-out; }
+  .slot-dialog[open] { animation: agenda-enter 220ms ease-out; }
+  @keyframes agenda-enter {
+    from { opacity: 0; transform: translateY(var(--space-2)); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
 .agenda-action { flex-basis: 100%; padding: var(--space-2); border-radius: var(--radius-filled); background: var(--calendar-action-surface); color: var(--calendar-action); font-size: var(--text-small); }
 .item-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding-block: var(--space-4); border-block-end: var(--border-width) solid var(--border); overflow-wrap: anywhere; }
 .confirmation { display: grid; gap: var(--space-2); flex-basis: 100%; }
@@ -97,9 +118,7 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .loading { color: var(--text-secondary); font-size: var(--text-small); line-height: var(--leading-small); }
 .skeleton { inline-size: 1rem; block-size: 1rem; border-radius: var(--radius-filled); background: var(--input-border); }
 .invitation-panel { align-self: start; max-inline-size: var(--reading-width); }
-.nearest-lesson { border: 1px solid var(--border); }
 .item-row progress { display: block; max-inline-size: 100%; accent-color: var(--accent); margin-block: var(--space-1); }
-.upcoming-tools { margin-block-end: var(--space-3); }
 .invitation-result { border-block-start: var(--border-width) solid var(--border); padding-block-start: var(--space-4); }
 .access { display: grid; align-content: center; gap: var(--space-6); inline-size: min(100%, var(--reading-width)); margin-inline: auto; padding: calc(var(--space-8) + var(--safe-top)) var(--gutter) calc(var(--space-8) + var(--safe-bottom)); }
 .access-panel { padding: var(--space-6); }
@@ -126,14 +145,14 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
     backdrop-filter: blur(var(--space-4));
     box-shadow: var(--dock-shadow);
   }
-  .app-nav a { gap: 0; min-block-size: 3.25rem; border-radius: var(--space-6); font-size: var(--text-caption); }
+  .app-nav a { gap: 0; min-block-size: var(--dock-tab-height); padding-inline: 0; border-radius: var(--space-6); font-size: var(--text-caption); }
   .app-nav .nav-icon { block-size: var(--space-6); inline-size: auto; }
   .dock-today {
     display: grid;
     place-items: center;
     flex: none;
-    inline-size: var(--control-size);
-    block-size: var(--control-size);
+    inline-size: var(--dock-control-height);
+    block-size: var(--dock-control-height);
     border-radius: 50%;
     background: var(--dock-gradient);
     color: #fff;

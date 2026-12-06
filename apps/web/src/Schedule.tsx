@@ -1,12 +1,11 @@
 import { ReschedulePanel } from './ReschedulePanel';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Badge, Button, EmptyState, Field, Icon, IconButton, LoadingState, Notice, Panel } from './ui';
-import { LessonHistory } from './LessonHistory';
+import { Button, EmptyState, Field, Icon, IconButton, LoadingState, Notice, Panel } from './ui';
 import { LessonMoves, type LessonMove } from './LessonMoves';
 import { StudentAvatar } from './StudentAvatar';
 import { apiMessage } from './apiMessage';
 import { LessonTime } from './LessonTime';
-import { LessonCalendar, localDateKey, type CalendarMarker } from './LessonCalendar';
+import { LessonCalendar, localDateKey, shiftDay, startOfWeek, type CalendarMarker } from './LessonCalendar';
 
 type Slot = { id: string; startsAt: string; endsAt: string; timeZone: string };
 type Booking = Pick<Slot, 'id' | 'startsAt' | 'endsAt'> & {
@@ -21,6 +20,18 @@ const viewerZoneLabel = new Intl.DateTimeFormat('ru-RU', { timeZone: viewerZone,
   .formatToParts().find(({ type }) => type === 'timeZoneName')?.value ?? viewerZone;
 const display = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 const fullDay = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' });
+const keyFor = (entry: Slot | Booking) => localDateKey(new Date(entry.startsAt));
+
+function groupByDay<T extends Slot | Booking>(entries: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const entry of entries) {
+    const key = keyFor(entry);
+    const group = groups.get(key);
+    if (group) group.push(entry);
+    else groups.set(key, [entry]);
+  }
+  return [...groups];
+}
 
 export function Schedule({ teacher, token, view, todayRequest }: {
   teacher: boolean; token: string; view: 'schedule' | 'lessons' | 'students' | 'subscription'; todayRequest: number;
@@ -44,25 +55,31 @@ export function Schedule({ teacher, token, view, todayRequest }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [day, setDay] = useState(() => new Date());
+  const [slotDay, setSlotDay] = useState(() => new Date());
+  const [lessonDay, setLessonDay] = useState(() => new Date());
   const [startTime, setStartTime] = useState('');
   const [showPublisher, setShowPublisher] = useState(false);
-  const [allUpcoming, setAllUpcoming] = useState(true);
+  const publisher = useRef<HTMLDialogElement>(null);
   const pending = useRef<{ key: string; id: string } | null>(null);
   useEffect(() => {
     if (!todayRequest) return;
-    setDay(new Date());
-    setAllUpcoming(false);
+    setLessonDay(new Date());
   }, [todayRequest]);
+  useEffect(() => {
+    if (view !== 'schedule') publisher.current?.close();
+  }, [view]);
+  const day = view === 'lessons' ? lessonDay : slotDay;
+  const todayKey = localDateKey(new Date());
   const dayKey = localDateKey(day);
-  const keyFor = (entry: Slot | Booking) => localDateKey(new Date(entry.startsAt));
-  const daySlots = slots?.filter((entry) => keyFor(entry) === dayKey);
-  const dayBookings = bookings?.filter((entry) => keyFor(entry) === dayKey);
-  const showAll = view === 'lessons' && !teacher && allUpcoming;
-  const visibleBookings = showAll ? bookings : dayBookings;
-  const nearest = bookings?.[0];
+  const slotGroups = groupByDay(slots?.filter((entry) => teacher ? keyFor(entry) === dayKey : keyFor(entry) >= dayKey) ?? []);
+  const weekStart = startOfWeek(day);
+  const weekStartKey = localDateKey(weekStart);
+  const nextWeekKey = localDateKey(shiftDay(weekStart, 7));
+  const weekBookings = bookings?.filter((entry) => keyFor(entry) >= weekStartKey && keyFor(entry) < nextWeekKey);
+  const visibleBookings = teacher ? weekBookings : bookings;
+  const dayPriority = (key: string) => !teacher && key === todayKey ? 0 : key === dayKey ? 1 : 2;
+  const bookingGroups = groupByDay(visibleBookings ?? []).sort(([left], [right]) => dayPriority(left) - dayPriority(right));
   const calendarVisible = view === 'lessons' || view === 'schedule';
-  const entries = (view === 'lessons' ? bookings : slots) ?? [];
   const needsReply = (booking: Booking) => booking.reschedulePending === (teacher ? 'REQUEST' : 'OFFER');
   const markers = new Map<string, Set<CalendarMarker>>();
   function markDate(entry: Slot | Booking, marker: CalendarMarker) {
@@ -79,7 +96,7 @@ export function Schedule({ teacher, token, view, todayRequest }: {
   } else if (view === 'schedule') {
     for (const slot of slots ?? []) markDate(slot, 'availability');
   }
-  const nextEntry = entries.find((entry) => keyFor(entry) > dayKey) ?? entries.find((entry) => keyFor(entry) !== dayKey);
+  const nextTeacherSlot = teacher && slots?.find((entry) => keyFor(entry) > dayKey);
 
   useEffect(() => {
     if (view === 'students' || view === 'subscription') return;
@@ -141,6 +158,7 @@ export function Schedule({ teacher, token, view, todayRequest }: {
       pending.current = null;
       setStartTime('');
       setShowPublisher(false);
+      publisher.current?.close();
       setNotice('Время открыто для записи.');
     }
   }
@@ -158,23 +176,8 @@ export function Schedule({ teacher, token, view, todayRequest }: {
 
   return (
     <section className="schedule-stack" hidden={!calendarVisible} aria-label="Расписание уроков">
-      {!teacher && view === 'lessons' && nearest && (
-        <Panel className="nearest-lesson">
-          <div className="section-tools">
-            <h2>{keyFor(nearest) === localDateKey(new Date()) ? 'Занятие сегодня' : 'Ближайшее занятие'}</h2>
-            <Badge>Запись подтверждена</Badge>
-          </div>
-          <p className="item-title">{display.format(new Date(nearest.startsAt))}</p>
-          <p className="muted">Преподаватель English Space</p>
-          <Button variant="quiet" onClick={() => { setDay(new Date(nearest.startsAt)); setAllUpcoming(false); }}>
-            Показать этот день <Icon name="arrow" />
-          </Button>
-        </Panel>
-      )}
-      <LessonCalendar key={`${view}-${todayRequest}`} selected={day} onSelect={(value) => {
-        setDay(value);
-        if (!teacher && view === 'lessons') setAllUpcoming(false);
-      }} markers={markers} />
+      <LessonCalendar key={`${view}-${todayRequest}`} selected={day} onSelect={view === 'lessons' ? setLessonDay : setSlotDay} markers={markers}
+        weekOnly={view === 'lessons'} />
       <div className="section-tools">
         <p className="muted">Часовой пояс: <strong>{viewerZoneLabel}</strong></p>
         <IconButton icon="refresh" label="Обновить расписание" variant="quiet" onClick={() => {
@@ -182,40 +185,49 @@ export function Schedule({ teacher, token, view, todayRequest }: {
           setRevision((value) => value + 1);
         }} />
       </div>
-      {error && <Notice tone="danger">{error}</Notice>}
+      {error && !showPublisher && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
       <div className="schedule-stack" hidden={view !== 'schedule'}>
         {teacher && <div className="actions">
-          <Button variant="primary" aria-expanded={showPublisher} aria-controls="slot-publisher"
-            onClick={() => setShowPublisher(!showPublisher)}><Icon name="plus" />Добавить время</Button>
+          <Button variant="primary" aria-haspopup="dialog" aria-controls="slot-publisher" onClick={() => {
+            setError('');
+            publisher.current?.showModal();
+            setShowPublisher(true);
+          }}><Icon name="plus" />Добавить время</Button>
         </div>}
-        {teacher && <div id="slot-publisher" hidden={!showPublisher}>
+        {teacher && <dialog ref={publisher} id="slot-publisher" className="slot-dialog" aria-labelledby="slot-dialog-title"
+          onCancel={(event) => { if (busy) event.preventDefault(); }}
+          onClose={() => setShowPublisher(false)}>
           <Panel className="slot-form">
-            <h2>Открыть запись</h2>
+            <h2 id="slot-dialog-title">Открыть запись</h2>
+            <p className="muted">{fullDay.format(slotDay)}</p>
+            {showPublisher && error && <Notice tone="danger">{error}</Notice>}
             <form onSubmit={publish}>
               <fieldset disabled={busy} className="form-stack">
                 <Field label="Время начала">
                   <input type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} />
                 </Field>
                 <p className="muted">Урок длится 1 час.</p>
-                <Button variant="primary" type="submit">Открыть запись</Button>
+                <div className="actions">
+                  <Button variant="primary" type="submit">Открыть запись</Button>
+                  <Button variant="quiet" onClick={() => publisher.current?.close()}>Закрыть</Button>
+                </div>
               </fieldset>
             </form>
           </Panel>
-        </div>}
+        </dialog>}
         <section aria-labelledby="availability-heading" className="list-section">
           <h2 id="availability-heading">Свободное время</h2>
           {slots === null && !error && <LoadingState label="Загружаем расписание…" />}
-          {daySlots?.length === 0 && <EmptyState icon="schedule" title="На эту дату нет свободного времени">
+          {slots && !slotGroups.some(([key]) => key === dayKey) && <EmptyState icon="schedule" title="На эту дату нет свободного времени">
             {teacher ? 'Можно открыть запись на выбранную дату.' : 'Выберите другой день в календаре.'}
           </EmptyState>}
-          {!!daySlots?.length && (
-            <ul className="lesson-cards">{daySlots.map((slot) => (
+          {slotGroups.map(([key, daySlots]) => (
+            <section key={key} className="agenda-group">
+              <h3 className="agenda-date">{key === todayKey ? 'Сегодня' : fullDay.format(new Date(daySlots[0].startsAt))}</h3>
+              <ul className="lesson-cards">{daySlots.map((slot) => (
                 <li key={slot.id} className="item-row lesson-card">
-                  <div className="lesson-card-main">
-                    <span className="icon-tile"><Icon name="schedule" /></span>
-                    <p className="item-title"><LessonTime {...slot} /></p>
-                  </div>
+                  <p className="slot-time"><LessonTime {...slot} stacked /></p>
                   {teacher ? <Button variant="quiet" disabled={busy}
                     aria-label={`Закрыть запись на ${display.format(new Date(slot.startsAt))}`}
                     onClick={() => void mutate(`${endpoint}/${slot.id}/close`)}>Закрыть</Button>
@@ -237,31 +249,37 @@ export function Schedule({ teacher, token, view, todayRequest }: {
                         setError('');
                       }}>Записаться <Icon name="arrow" /></Button>}
                 </li>
-            ))}</ul>
-          )}
+              ))}</ul>
+            </section>
+          ))}
         </section>
       </div>
-      <section aria-label="Предстоящие записи" hidden={view !== 'lessons'}>
-        {!teacher && <div className="section-tools upcoming-tools">
-          <h2>{showAll ? 'Все предстоящие занятия' : 'Занятия выбранного дня'}</h2>
-          {!showAll && <Button variant="quiet" onClick={() => setAllUpcoming(true)}>Показать все</Button>}
-        </div>}
+      <section aria-label="Предстоящие записи" className="list-section" hidden={view !== 'lessons'}>
         {bookings === null && !error && <LoadingState label="Загружаем уроки…" />}
-        {visibleBookings?.length === 0 && <EmptyState icon="lessons" title={showAll ? 'Предстоящих занятий пока нет' : 'На эту дату нет уроков'}>
-          {showAll ? 'Свободное время есть в разделе «Запись», когда его открывает преподаватель.' : 'Выберите другой день в календаре.'}
+        {!teacher && !!visibleBookings?.length && !bookingGroups.some(([key]) => key === todayKey) &&
+          <section className="agenda-group">
+            <h3 className="agenda-date">Сегодня</h3>
+            <p className="muted">Предстоящих занятий нет.</p>
+          </section>}
+        {!!visibleBookings?.length && (teacher || dayKey !== todayKey) && !bookingGroups.some(([key]) => key === dayKey) &&
+          <p className="muted">На выбранный день уроков нет.</p>}
+        {visibleBookings?.length === 0 && <EmptyState icon="lessons" title={teacher ? 'На этой неделе нет предстоящих уроков' : 'Предстоящих занятий пока нет'}>
+          {teacher ? 'Свободное время можно добавить в разделе «Слоты».' : 'Свободное время можно посмотреть в разделе «Запись».'}
         </EmptyState>}
-        {!!visibleBookings?.length && (
-          <ul className="lesson-cards">{visibleBookings.map((booking, index) => (
+        {bookingGroups.map(([key, group]) => (
+          <section key={key} className="agenda-group">
+            <h3 className="agenda-date">{key === todayKey ? 'Сегодня' : fullDay.format(new Date(group[0].startsAt))}</h3>
+            <ul className="lesson-cards">{group.map((booking) => (
               <li key={booking.id} className="item-row lesson-row lesson-card lesson-card--booked">
-                {showAll && (index === 0 || keyFor(visibleBookings[index - 1]) !== keyFor(booking)) &&
-                  <h3 className="agenda-date">{fullDay.format(new Date(booking.startsAt))}</h3>}
-                <p className="agenda-time"><LessonTime {...booking} /></p>
-                <div className="lesson-card-main">
-                  {teacher ? <StudentAvatar name={booking.studentDisplayName} url={booking.studentAvatarUrl} /> :
-                    <span className="icon-tile"><Icon name="lessons" /></span>}
-                  <div>
-                    <p className="item-title">{booking.studentDisplayName ?? 'Урок английского'}</p>
-                    {booking.studentReference && !booking.studentDisplayName && <p className="muted">ID ученика: {booking.studentReference}</p>}
+                <div className="agenda-event">
+                  <p className="agenda-time"><LessonTime {...booking} stacked /></p>
+                  <div className="lesson-card-main">
+                    {teacher ? <StudentAvatar name={booking.studentDisplayName} url={booking.studentAvatarUrl} /> :
+                      <span className="icon-tile"><Icon name="lessons" /></span>}
+                    <div>
+                      <p className="item-title">{booking.studentDisplayName ?? 'Урок английского'}</p>
+                      {booking.studentReference && !booking.studentDisplayName && <p className="muted">ID ученика: {booking.studentReference}</p>}
+                    </div>
                   </div>
                 </div>
                 {needsReply(booking) && <p className="agenda-action">
@@ -311,7 +329,7 @@ export function Schedule({ teacher, token, view, todayRequest }: {
                   bookingId={booking.id} slots={slots ?? []} close={() => setMoving(null)}
                   changed={(message, startsAt) => {
                     setMoving(null);
-                    if (startsAt) setDay(new Date(startsAt));
+                    if (startsAt) setLessonDay(new Date(startsAt));
                     setNotice(message);
                     setRevision((value) => value + 1);
                   }} />}
@@ -343,15 +361,15 @@ export function Schedule({ teacher, token, view, todayRequest }: {
                   onClick={() => { setMoving(null); setCancelling(booking.id); setNotice(''); setError(''); }}>Отменить урок</Button>)}
                 {!!booking.moves?.length && <LessonMoves moves={booking.moves} />}
               </li>
-          ))}</ul>
-        )}
+            ))}</ul>
+          </section>
+        ))}
       </section>
-      {nextEntry && !showAll && !(view === 'lessons' ? dayBookings?.length : daySlots?.length) && (
-        <Button onClick={() => setDay(new Date(nextEntry.startsAt))}>
-          {view === 'lessons' ? 'Перейти к дате с уроками' : 'Перейти к дате со свободным временем'} <Icon name="arrow" />
+      {view === 'schedule' && nextTeacherSlot && !slotGroups.length && (
+        <Button onClick={() => setSlotDay(new Date(nextTeacherSlot.startsAt))}>
+          Перейти к дате со свободным временем <Icon name="arrow" />
         </Button>
       )}
-      {!teacher && view === 'lessons' && <LessonHistory token={token} revision={revision} />}
     </section>
   );
 }

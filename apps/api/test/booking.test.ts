@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import Fastify from 'fastify';
-import { availability, sameLessonDay, ScheduleError } from '../src/availability.js';
+import { availability, sameLessonDay, ScheduleError, weeklyIntervals } from '../src/availability.js';
 import { scheduleRoutes } from '../src/schedule.js';
 import { issueSession } from '../src/session.js';
 
@@ -13,6 +13,16 @@ test('cancellation day follows the teacher calendar across midnight and daylight
   assert.equal(sameLessonDay(now, lesson, 'Europe/Berlin'), false);
   assert.equal(sameLessonDay(now, lesson, 'UTC'), true);
   assert.equal(sameLessonDay(now, lesson, 'Europe/Moscow'), true);
+});
+
+test('weekly bookings preserve the local time across daylight saving', () => {
+  const first = { id: randomUUID(), startsAt: '2030-03-24T13:00:00.000Z' };
+  const second = { id: randomUUID(), startsAt: '2030-03-31T12:00:00.000Z' };
+  const input = { studentId: randomUUID(), timeZone: 'Europe/Berlin', lessons: [first, second] };
+  assert.equal(weeklyIntervals(input)[1].endsAt.toISOString(), '2030-03-31T13:00:00.000Z');
+  assert.throws(() => weeklyIntervals({ ...input, lessons: [first, { ...second, startsAt: '2030-03-31T13:00:00.000Z' }] }),
+    { statusCode: 400 });
+  assert.throws(() => weeklyIntervals({ ...input, lessons: [first, { ...second, id: first.id }] }), { statusCode: 400 });
 });
 
 test('schedule mutations enforce roles before handling a booking', async (t) => {
@@ -38,6 +48,7 @@ test('schedule mutations enforce roles before handling a booking', async (t) => 
   assert.equal((await request('/bookings/invalid/proposal/accept', teacherId)).statusCode, 403);
   assert.equal((await request('/bookings/invalid/proposal/accept', studentId)).statusCode, 400);
   assert.equal((await request('/slots/invalid/teacher-book', studentId)).statusCode, 403);
+  assert.equal((await request('/bookings/weekly', studentId)).statusCode, 403);
 });
 
 test('teacher assignment uses the chosen student and returns the shared booking response', async (t) => {
@@ -95,8 +106,8 @@ test('lesson history queries only the student from the verified session', async 
       assert.equal(query.take, 30);
       queries += 1;
       return [
-        { id: 'completed', cancelledAt: null, slot: { startsAt: day, endsAt: day } },
-        { id: 'cancelled', cancelledAt: day, slot: { startsAt: day, endsAt: day } },
+        { id: 'completed', cancelledAt: null, chargeApplies: false, slot: { startsAt: day, endsAt: day } },
+        { id: 'cancelled', cancelledAt: day, chargeApplies: true, slot: { startsAt: day, endsAt: day } },
       ];
     } },
   } as unknown as PrismaClient;
@@ -111,10 +122,42 @@ test('lesson history queries only the student from the verified session', async 
   assert.equal(result.statusCode, 200);
   assert.equal(result.headers['cache-control'], 'no-store');
   assert.deepEqual(result.json().map(({ status }: { status: string }) => status), ['COMPLETED', 'CANCELLED_BY_STUDENT']);
+  assert.deepEqual(result.json().map(({ chargeApplies }: { chargeApplies: boolean }) => chargeApplies), [false, true]);
   assert.equal(queries, 1);
 });
 
 const url = process.env.TEST_DATABASE_URL;
+test('weekly bookings retry safely and reject competing series atomically',
+  { skip: !url && 'Set TEST_DATABASE_URL to an isolated migrated PostgreSQL database' }, async () => {
+    const prisma = new PrismaClient({ datasourceUrl: url });
+    const studentId = randomUUID();
+    const week = 7 * 86_400_000;
+    const first = Date.now() + 40 * week;
+    const makeLessons = (start: number) => [start, start + week].map((time) => ({
+      id: randomUUID(), startsAt: new Date(time).toISOString(),
+    }));
+    const firstSeries = makeLessons(first);
+    const competing = makeLessons(first - week);
+    const ids = [...firstSeries, ...competing].map(({ id }) => id);
+    try {
+      await prisma.user.create({ data: { id: studentId, role: 'STUDENT' } });
+      const calendar = availability(prisma);
+      const input = { studentId, timeZone: 'UTC', lessons: firstSeries };
+      assert.deepEqual(await Promise.all([calendar.bookWeekly(input), calendar.bookWeekly(input)]),
+        [{ count: 2 }, { count: 2 }]);
+      await assert.rejects(calendar.bookWeekly({ ...input, lessons: competing }), { statusCode: 409 });
+      assert.equal(await prisma.availabilitySlot.count({ where: { id: { in: ids } } }), 2);
+      assert.equal(await prisma.booking.count({ where: { id: { in: ids }, studentId } }), 2);
+    } finally {
+      try {
+        await prisma.booking.deleteMany({ where: { id: { in: ids } } });
+        await prisma.availabilitySlot.deleteMany({ where: { id: { in: ids } } });
+        await prisma.user.deleteMany({ where: { id: studentId } });
+      } finally {
+        await prisma.$disconnect();
+      }
+    }
+  });
 test('PostgreSQL booking is exclusive, retry-safe and visible only to the permitted accounts',
   { skip: !url && 'Set TEST_DATABASE_URL to an isolated migrated PostgreSQL database' }, async () => {
     const prisma = new PrismaClient({ datasourceUrl: url });

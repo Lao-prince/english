@@ -49,8 +49,8 @@ export const fieldValidation = {
   },
 };
 
-export function Badge({ children }: { children: ReactNode }) {
-  return <span className="badge">{children}</span>;
+export function Badge({ children, tone }: { children: ReactNode; tone?: 'success' | 'danger' | 'warning' }) {
+  return <span className={tone ? `badge badge--${tone}` : 'badge'}>{children}</span>;
 }
 
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {

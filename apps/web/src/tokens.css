@@ -29,8 +29,8 @@
   --info: #17588c;
   --info-soft: #e5f1fb;
   --body-font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --calendar-selection: var(--surface-secondary);
-  --calendar-on-selection: var(--text-primary);
+  --calendar-selection: var(--primary);
+  --calendar-on-selection: var(--on-primary);
   --calendar-lesson: var(--accent);
   --calendar-availability: var(--success);
   --calendar-action: var(--warning);
@@ -67,6 +67,8 @@
   --reading-width: 36rem;
   --gutter: var(--space-4);
   --dock-height: 4.5rem;
+  --dock-tab-height: 3.25rem;
+  --dock-control-height: calc(var(--dock-tab-height) + 2 * var(--space-1) + 2 * var(--border-width));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--telegram-bottom, 0px));
   --safe-top: max(env(safe-area-inset-top, 0px), var(--telegram-top, 0px));
 }
