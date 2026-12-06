@@ -6,7 +6,7 @@
 
 | Category | Values and usage |
 | --- | --- |
-| Color | Use a soft gray canvas and white cards in light mode, and a near-black canvas and graphite cards in dark mode. Blue highlights calendar entries and the active destination. Semantic colors identify status and feedback. |
+| Color | Use a soft gray canvas and white cards in light mode, and a near-black canvas and graphite cards in dark mode. Pink highlights calendar entries and the active destination. Semantic colors identify status and feedback. |
 | Type | Self-host Inter Variable with Cyrillic support and use the system font as a fallback. Use 12 px for mobile navigation captions, 14 px for supporting text, 16 px for body, 20 px for section titles, and 32 px for the access-page title. |
 | Spacing | Use 4, 8, 12, 16, 20, 24, 28 and 32 px via `--space-1` through `--space-8`. A filled container's padding on an axis is at least as large as its gap on that axis. For example, cards have 12 px padding and a 12 px gap. System safe-area insets add to the layout padding. |
 | Corners | Use the 16 px `--radius-filled` token for cards and controls. The mobile dock and its selected destination use pill shapes, with a circular shortcut beside the dock. |

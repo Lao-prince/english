@@ -176,8 +176,6 @@ export function Schedule({ teacher, token, view, todayRequest }: {
 
   return (
     <section className="schedule-stack" hidden={!calendarVisible} aria-label="Расписание уроков">
-      <LessonCalendar key={`${view}-${todayRequest}`} selected={day} onSelect={view === 'lessons' ? setLessonDay : setSlotDay} markers={markers}
-        weekOnly={view === 'lessons'} />
       <div className="section-tools">
         <p className="muted">Часовой пояс: <strong>{viewerZoneLabel}</strong></p>
         <IconButton icon="refresh" label="Обновить расписание" variant="quiet" onClick={() => {
@@ -185,6 +183,8 @@ export function Schedule({ teacher, token, view, todayRequest }: {
           setRevision((value) => value + 1);
         }} />
       </div>
+      <LessonCalendar key={`${view}-${todayRequest}`} selected={day} onSelect={view === 'lessons' ? setLessonDay : setSlotDay} markers={markers}
+        weekOnly={teacher && view === 'lessons'} />
       {error && !showPublisher && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
       <div className="schedule-stack" hidden={view !== 'schedule'}>

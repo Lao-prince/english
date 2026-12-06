@@ -92,10 +92,9 @@ export function LessonCalendar({ selected, onSelect, markers, weekOnly }: {
           {markerNames[marker]}
         </li>)}
       </ul>}
-      <div className="section-tools calendar-footer">
-        <strong>{fullDay.format(selected)}</strong>
-        {selectedKey !== todayKey && <Button variant="quiet" onClick={() => select(today)}>Сегодня</Button>}
-      </div>
+      {(selectedKey !== todayKey || monthOffset !== 0) && <div className="calendar-today">
+        <Button variant="quiet" onClick={() => select(today)}>Сегодня</Button>
+      </div>}
     </section>
   );
 }
