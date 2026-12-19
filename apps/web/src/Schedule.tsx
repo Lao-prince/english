@@ -62,6 +62,7 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
   const [slotDay, setSlotDay] = useState(() => new Date());
   const [lessonDay, setLessonDay] = useState(() => new Date());
   const [startTime, setStartTime] = useState('');
+  const [requestedDates, setRequestedDates] = useState<Set<string>>(() => new Set());
   const [formDate, setFormDate] = useState('');
   const [studentId, setStudentId] = useState('');
   const [repeat, setRepeat] = useState(false);
@@ -283,9 +284,23 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
         <section aria-labelledby="availability-heading" className="list-section">
           <h2 id="availability-heading">Свободное время</h2>
           {slots === null && !error && <LoadingState label="Загружаем расписание…" />}
-          {slots && !slotGroups.some(([key]) => key === dayKey) && <EmptyState icon="schedule" title="На эту дату нет свободного времени">
-            {teacher ? 'Можно открыть запись на выбранную дату.' : 'Выберите другой день в календаре.'}
-          </EmptyState>}
+          {slots && !slotGroups.some(([key]) => key === dayKey) && (
+            <div className="list-section">
+              <EmptyState icon="schedule" title="На эту дату нет свободного времени">
+                {teacher ? 'Можно открыть запись на выбранную дату.' :
+                  dayKey < todayKey ? 'Выберите другую дату.' : 'Выберите другую дату или предложите занятие преподавателю.'}
+              </EmptyState>
+              {!teacher && dayKey >= todayKey && <Button variant="primary" disabled={busy || requestedDates.has(dayKey)}
+                onClick={async () => {
+                  if (await mutate('/api/schedule/lesson-requests', { date: dayKey, timeZone: viewerZone })) {
+                    setRequestedDates((dates) => new Set(dates).add(dayKey));
+                    setNotice('Предложение поставлено в очередь на отправку преподавателю.');
+                  }
+                }}>
+                {requestedDates.has(dayKey) ? 'Предложение принято' : 'Предложить занятие на этот день'}
+              </Button>}
+            </div>
+          )}
           {slotGroups.map(([key, daySlots]) => (
             <section key={key} className="agenda-group">
               <h3 className="agenda-date">{key === todayKey ? 'Сегодня' : fullDay.format(new Date(daySlots[0].startsAt))}</h3>

@@ -14,6 +14,10 @@ Invalid input or a new slot starting in the past returns 400. New slots require 
 
 Run `npm test` for time validation. Set `TEST_DATABASE_URL` to a separate, migrated test database to also run the PostgreSQL concurrency and retry test.
 
+## Student lesson requests
+
+A student can request a lesson from the empty availability state. `POST /api/schedule/lesson-requests` accepts a calendar `date` and an IANA `timeZone`, validates the date in that zone and queues a notice for the teacher. A unique notice ID deduplicates requests per student and date. Invalid or past dates return 400, an unavailable Telegram recipient returns 404, and delivery uses the existing schedule notice worker.
+
 ## Weekly booking series
 
 The teacher's lesson dialog can publish a single open slot or assign a lesson directly to a student. For direct assignment it uses the same atomic booking endpoint with one occurrence or a weekly series. A one-off assignment accepts one item in `lessons` and follows the same conflict and retry rules. Weekly repetition requires a student and 2–12 occurrences.

@@ -130,6 +130,31 @@ export function availability(prisma: PrismaClient) {
   }
 
   return {
+    async requestLesson(studentId: string, date: string, timeZone: string) {
+      const day = new Date(`${date}T00:00:00.000Z`);
+      if (!Number.isFinite(+day) || day.toISOString().slice(0, 10) !== date || /^[+-]/.test(timeZone)) {
+        throw new ScheduleError(400, 'Choose a valid lesson date and time zone.');
+      }
+      let today: string;
+      try {
+        today = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(new Date());
+      } catch {
+        throw new ScheduleError(400, 'Choose a valid lesson date and time zone.');
+      }
+      if (date < today) throw new ScheduleError(400, 'Choose today or a future date.');
+      const [teacher, student] = await Promise.all([
+        prisma.user.findFirst({ where: { role: 'TEACHER', telegramId: { not: null } }, orderBy: { id: 'asc' }, select: { id: true } }),
+        prisma.user.findUnique({ where: { id: studentId }, select: { displayName: true, telegramName: true } }),
+      ]);
+      if (!teacher) throw new ScheduleError(404, 'The teacher has no Telegram account linked.');
+      const label = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC', dateStyle: 'full' }).format(day);
+      const name = student?.displayName || student?.telegramName || 'Ученик';
+      await prisma.scheduleNotice.createMany({ data: {
+        id: `${studentId}:${date}:lesson-request`, recipientId: teacher.id,
+        text: `English Space: ${name} предлагает провести занятие · ${label} (${timeZone}).`,
+      }, skipDuplicates: true });
+      return { queued: true };
+    },
     list: () => slots.findMany({
       where: { closedAt: null, startsAt: { gt: new Date() }, bookings: { none: { cancelledAt: null } } },
       orderBy: { startsAt: 'asc' },

@@ -76,13 +76,14 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
                   moveFocus.current = true;
                   setRequested(id);
                 }}>
-                <span className="nav-icon">{id === 'lessons' ? <Icon name="book" /> : id === 'students' ? <Icon name={icon} /> :
+                <span className="nav-icon">{id === 'students' ? <Icon name={icon} /> :
                   <span className={`design-icon design-icon--${id}`} aria-hidden="true" />}</span><span>{label}</span>
               </a>
             ))}
           </nav>
-          {(current.id === 'lessons' || current.id === 'schedule') &&
-            <button type="button" className="dock-refresh" aria-label="Обновить расписание"
+          {current.id !== 'students' &&
+            <button type="button" className="dock-refresh"
+              aria-label={current.id === 'subscription' ? 'Обновить абонемент' : 'Обновить расписание'}
               onClick={refreshSchedule}>
               <span className="design-icon design-icon--refresh" aria-hidden="true" />
             </button>}
@@ -91,7 +92,7 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
       <main className="content" id="main-content" {...fieldValidation}>
         <h1 className="sr-only" ref={heading} tabIndex={-1}>{current.title}</h1>
         <Schedule teacher={teacher} token={token} view={current.id} refreshRequest={refreshRequest} onRefresh={refreshSchedule} />
-        {!teacher && current.id === 'subscription' && <div className="schedule-stack">
+        {!teacher && current.id === 'subscription' && <div key={refreshRequest} className="schedule-stack">
           <CreditLedger token={token} />
           <LessonHistory token={token} />
         </div>}

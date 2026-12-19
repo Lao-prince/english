@@ -50,6 +50,31 @@ test('schedule mutations enforce roles before handling a booking', async (t) => 
   assert.equal((await request('/bookings/invalid/proposal/accept', studentId)).statusCode, 400);
   assert.equal((await request('/slots/invalid/teacher-book', studentId)).statusCode, 403);
   assert.equal((await request('/bookings/weekly', studentId)).statusCode, 403);
+  assert.equal((await request('/lesson-requests', teacherId)).statusCode, 403);
+});
+
+test('lesson requests use one notice key per student and date', async () => {
+  const studentId = randomUUID();
+  const teacherId = randomUUID();
+  const notices = new Map<string, string>();
+  const prisma = {
+    user: {
+      findFirst: async () => ({ id: teacherId }),
+      findUnique: async () => ({ displayName: 'Test Student' }),
+    },
+    scheduleNotice: {
+      createMany: async ({ data, skipDuplicates }: { data: { id: string; recipientId: string }; skipDuplicates: boolean }) => {
+        assert.equal(skipDuplicates, true);
+        notices.set(data.id, data.recipientId);
+      },
+    },
+  } as unknown as PrismaClient;
+  const calendar = availability(prisma);
+  const date = '2099-12-19';
+  await Promise.all([calendar.requestLesson(studentId, date, 'Europe/Moscow'), calendar.requestLesson(studentId, date, 'UTC')]);
+  assert.deepEqual([...notices], [[`${studentId}:${date}:lesson-request`, teacherId]]);
+  await assert.rejects(calendar.requestLesson(studentId, '2099-02-30', 'UTC'), { statusCode: 400 });
+  await assert.rejects(calendar.requestLesson(studentId, '2000-01-01', 'UTC'), { statusCode: 400 });
 });
 
 test('teacher assignment uses the chosen student and returns the shared booking response', async (t) => {

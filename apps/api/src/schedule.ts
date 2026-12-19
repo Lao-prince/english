@@ -39,6 +39,15 @@ export async function scheduleRoutes(
   });
 
   app.get('/slots', async () => schedule.list());
+  app.post<{ Body: { date: string; timeZone: string } }>('/lesson-requests', {
+    onRequest: requireRole('STUDENT'),
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['date', 'timeZone'],
+      properties: { date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, timeZone: publication.properties.timeZone },
+    } },
+  }, async (request, reply) => reply.code(202).send(
+    await schedule.requestLesson(accountFor(request).id, request.body.date, request.body.timeZone),
+  ));
   app.get('/bookings', async (request) => schedule.upcoming(accountFor(request)));
   app.get('/bookings/history', { onRequest: requireRole('STUDENT') },
     async (request) => schedule.history(accountFor(request).id));
