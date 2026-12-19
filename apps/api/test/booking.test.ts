@@ -19,6 +19,7 @@ test('weekly bookings preserve the local time across daylight saving', () => {
   const first = { id: randomUUID(), startsAt: '2030-03-24T13:00:00.000Z' };
   const second = { id: randomUUID(), startsAt: '2030-03-31T12:00:00.000Z' };
   const input = { studentId: randomUUID(), timeZone: 'Europe/Berlin', lessons: [first, second] };
+  assert.equal(weeklyIntervals({ ...input, lessons: [first] }).length, 1);
   assert.equal(weeklyIntervals(input)[1].endsAt.toISOString(), '2030-03-31T13:00:00.000Z');
   assert.throws(() => weeklyIntervals({ ...input, lessons: [first, { ...second, startsAt: '2030-03-31T13:00:00.000Z' }] }),
     { statusCode: 400 });

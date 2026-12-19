@@ -20,6 +20,8 @@ const viewerZoneLabel = new Intl.DateTimeFormat('ru-RU', { timeZone: viewerZone,
   .formatToParts().find(({ type }) => type === 'timeZoneName')?.value ?? viewerZone;
 const display = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 const fullDay = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' });
+const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', month: 'long', day: 'numeric' });
+type StudentOption = { id: string; displayName: string | null; telegramName: string | null; telegramUsername: string | null };
 const keyFor = (entry: Slot | Booking) => localDateKey(new Date(entry.startsAt));
 
 function groupByDay<T extends Slot | Booking>(entries: T[]) {
@@ -33,8 +35,8 @@ function groupByDay<T extends Slot | Booking>(entries: T[]) {
   return [...groups];
 }
 
-export function Schedule({ teacher, token, view, todayRequest }: {
-  teacher: boolean; token: string; view: 'schedule' | 'lessons' | 'students' | 'subscription'; todayRequest: number;
+export function Schedule({ teacher, token, view, refreshRequest }: {
+  teacher: boolean; token: string; view: 'schedule' | 'lessons' | 'students' | 'subscription'; refreshRequest: number;
 }) {
   const [linkedMove] = useState(() => {
     if (teacher) return null;
@@ -58,16 +60,30 @@ export function Schedule({ teacher, token, view, todayRequest }: {
   const [slotDay, setSlotDay] = useState(() => new Date());
   const [lessonDay, setLessonDay] = useState(() => new Date());
   const [startTime, setStartTime] = useState('');
+  const [formDate, setFormDate] = useState('');
+  const [studentId, setStudentId] = useState('');
+  const [repeat, setRepeat] = useState(false);
+  const [students, setStudents] = useState<StudentOption[] | null>(null);
   const [showPublisher, setShowPublisher] = useState(false);
   const publisher = useRef<HTMLDialogElement>(null);
-  const pending = useRef<{ key: string; id: string } | null>(null);
+  const pending = useRef<{ key: string; ids: string[] } | null>(null);
   useEffect(() => {
-    if (!todayRequest) return;
-    setLessonDay(new Date());
-  }, [todayRequest]);
-  useEffect(() => {
-    if (view !== 'schedule') publisher.current?.close();
+    publisher.current?.close();
   }, [view]);
+  useEffect(() => {
+    if (!teacher || !showPublisher) return;
+    const controller = new AbortController();
+    fetch('/api/students', { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const result: StudentOption[] = await response.json();
+        if (!controller.signal.aborted) setStudents(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Не удалось загрузить список учеников. Откройте форму ещё раз.');
+      });
+    return () => controller.abort();
+  }, [teacher, showPublisher, token]);
   const day = view === 'lessons' ? lessonDay : slotDay;
   const todayKey = localDateKey(new Date());
   const dayKey = localDateKey(day);
@@ -115,7 +131,7 @@ export function Schedule({ teacher, token, view, todayRequest }: {
         if (!controller.signal.aborted) setError('Не удалось загрузить расписание. Обновите его и попробуйте снова.');
       });
     return () => controller.abort();
-  }, [revision, token, view]);
+  }, [revision, refreshRequest, token, view]);
 
   async function mutate(url: string, body?: object) {
     setBusy(true);
@@ -142,24 +158,37 @@ export function Schedule({ teacher, token, view, todayRequest }: {
 
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const start = `${dayKey}T${startTime}`;
-    const local = new Date(start);
+    if (busy) return;
+    const count = repeat ? Number(new FormData(event.currentTarget).get('weeks')) : 1;
+    if (repeat && (!studentId || !Number.isInteger(count) || count < 2 || count > 12)) return;
+    const first = new Date(`${formDate}T12:00`);
     const pad = (value: number) => String(value).padStart(2, '0');
-    const calendar = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}T${pad(local.getHours())}:${pad(local.getMinutes())}`;
-    if (calendar !== start || !Number.isFinite(local.getTime())) {
-      setError('Укажите корректные дату и время.');
-      return;
+    const dates: string[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const start = `${localDateKey(shiftDay(first, index * 7))}T${startTime}`;
+      const local = new Date(start);
+      const clock = `${pad(local.getHours())}:${pad(local.getMinutes())}`;
+      if (!Number.isFinite(local.getTime()) || `${localDateKey(local)}T${clock}` !== start || local <= new Date()) {
+        setError('Выберите будущее время, доступное в вашем часовом поясе во все даты.');
+        return;
+      }
+      dates.push(local.toISOString());
     }
-
-    const details = { startsAt: local.toISOString(), durationMinutes: 60, timeZone: viewerZone };
-    const key = JSON.stringify(details);
-    if (pending.current?.key !== key) pending.current = { key, id: crypto.randomUUID() };
-    if (await mutate(endpoint, { id: pending.current.id, ...details })) {
+    const key = JSON.stringify([studentId, viewerZone, dates]);
+    if (pending.current?.key !== key) pending.current = { key, ids: dates.map(() => crypto.randomUUID()) };
+    const { ids } = pending.current;
+    const lessons = dates.map((startsAt, index) => ({ id: ids[index], startsAt }));
+    const response = studentId
+      ? await mutate('/api/schedule/bookings/weekly', { studentId, timeZone: viewerZone, lessons })
+      : await mutate(endpoint, { ...lessons[0], durationMinutes: 60, timeZone: viewerZone });
+    if (response) {
       pending.current = null;
       setStartTime('');
+      setSlotDay(first);
+      setLessonDay(first);
       setShowPublisher(false);
       publisher.current?.close();
-      setNotice('Время открыто для записи.');
+      setNotice(studentId ? (repeat ? 'Серия занятий назначена.' : 'Занятие назначено.') : 'Время открыто для записи.');
     }
   }
 
@@ -176,46 +205,68 @@ export function Schedule({ teacher, token, view, todayRequest }: {
 
   return (
     <section className="schedule-stack" hidden={!calendarVisible} aria-label="Расписание уроков">
-      <div className="section-tools">
-        <p className="muted">Часовой пояс: <strong>{viewerZoneLabel}</strong></p>
+      <div className="schedule-desktop-refresh">
         <IconButton icon="refresh" label="Обновить расписание" variant="quiet" onClick={() => {
           setError('');
           setRevision((value) => value + 1);
         }} />
       </div>
-      <LessonCalendar key={`${view}-${todayRequest}`} selected={day} onSelect={view === 'lessons' ? setLessonDay : setSlotDay} markers={markers}
-        weekOnly={teacher && view === 'lessons'} />
+      <LessonCalendar key={view} selected={day} onSelect={view === 'lessons' ? setLessonDay : setSlotDay} markers={markers}
+        zoneLabel={viewerZoneLabel} />
       {error && !showPublisher && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
-      <div className="schedule-stack" hidden={view !== 'schedule'}>
-        {teacher && <div className="actions">
+        {teacher && calendarVisible && <div className="actions">
           <Button variant="primary" aria-haspopup="dialog" aria-controls="slot-publisher" onClick={() => {
             setError('');
+            setFormDate(localDateKey(day));
+            setStudentId('');
+            setRepeat(false);
             publisher.current?.showModal();
             setShowPublisher(true);
-          }}><Icon name="plus" />Добавить время</Button>
+          }}><Icon name="plus" />Добавить занятие</Button>
         </div>}
         {teacher && <dialog ref={publisher} id="slot-publisher" className="slot-dialog" aria-labelledby="slot-dialog-title"
           onCancel={(event) => { if (busy) event.preventDefault(); }}
           onClose={() => setShowPublisher(false)}>
           <Panel className="slot-form">
-            <h2 id="slot-dialog-title">Открыть запись</h2>
-            <p className="muted">{fullDay.format(slotDay)}</p>
+            <h2 id="slot-dialog-title">Новое занятие</h2>
             {showPublisher && error && <Notice tone="danger">{error}</Notice>}
             <form onSubmit={publish}>
               <fieldset disabled={busy} className="form-stack">
+                <Field label="Дата">
+                  <input type="date" required min={todayKey} value={formDate} onChange={(event) => setFormDate(event.target.value)} />
+                </Field>
                 <Field label="Время начала">
                   <input type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} />
                 </Field>
-                <p className="muted">Урок длится 1 час.</p>
+                <p className="muted">Продолжительность · 1 час</p>
+                <Field label="Кому назначить">
+                  <select value={studentId} onChange={(event) => { setStudentId(event.target.value); setRepeat(false); }}>
+                    <option value="">Открыть для записи</option>
+                    {students?.map((student) => <option key={student.id} value={student.id}>
+                      {student.displayName || student.telegramName || student.telegramUsername || student.id}
+                    </option>)}
+                  </select>
+                </Field>
+                <Field label="Повтор">
+                  <select value={repeat ? 'weekly' : 'once'} disabled={!studentId}
+                    onChange={(event) => setRepeat(event.target.value === 'weekly')}>
+                    <option value="once">Без повтора</option>
+                    <option value="weekly">Каждую неделю</option>
+                  </select>
+                </Field>
+                {repeat && <Field label="Количество недель">
+                  <input name="weeks" type="number" min="2" max="12" defaultValue="4" required />
+                </Field>}
                 <div className="actions">
-                  <Button variant="primary" type="submit">Открыть запись</Button>
+                  <Button variant="primary" type="submit">{studentId ? 'Назначить' : 'Открыть запись'}</Button>
                   <Button variant="quiet" onClick={() => publisher.current?.close()}>Закрыть</Button>
                 </div>
               </fieldset>
             </form>
           </Panel>
         </dialog>}
+      <div className="schedule-stack" hidden={view !== 'schedule'}>
         <section aria-labelledby="availability-heading" className="list-section">
           <h2 id="availability-heading">Свободное время</h2>
           {slots === null && !error && <LoadingState label="Загружаем расписание…" />}
@@ -268,9 +319,9 @@ export function Schedule({ teacher, token, view, todayRequest }: {
         </EmptyState>}
         {bookingGroups.map(([key, group]) => (
           <section key={key} className="agenda-group">
-            <h3 className="agenda-date">{key === todayKey ? 'Сегодня' : fullDay.format(new Date(group[0].startsAt))}</h3>
+            <h3 className="agenda-date">{key === todayKey ? 'Сегодня' : weekday.format(new Date(group[0].startsAt))} ({group.length})</h3>
             <ul className="lesson-cards">{group.map((booking) => (
-              <li key={booking.id} className="item-row lesson-row lesson-card lesson-card--booked">
+              <li key={booking.id} className={`item-row lesson-row lesson-card lesson-card--booked${teacher ? '' : ' lesson-row--student'}`}>
                 <div className="agenda-event">
                   <p className="agenda-time"><LessonTime {...booking} stacked /></p>
                   <div className="lesson-card-main">
@@ -319,10 +370,18 @@ export function Schedule({ teacher, token, view, todayRequest }: {
                   }}>Отменить урок</Button>
                 </div>)}
                 {!teacher && moving !== booking.id && cancelling !== booking.id && (
-                  <Button variant={booking.reschedulePending === 'OFFER' ? 'primary' : 'quiet'}
-                    onClick={() => { setMoving(booking.id); setCancelling(null); }}>
-                    {booking.reschedulePending === 'OFFER' ? 'Выбрать новое время' : 'Запросить перенос'}
-                  </Button>
+                  <details className="lesson-actions">
+                    <summary aria-label={`Действия для урока на ${display.format(new Date(booking.startsAt))}`}>
+                      <span className="design-icon design-icon--more" aria-hidden="true" />
+                    </summary>
+                    <div className="lesson-actions-panel">
+                      <Button variant="quiet" disabled={busy} onClick={() => { setMoving(booking.id); setCancelling(null); }}>
+                        {booking.reschedulePending === 'OFFER' ? 'Выбрать новое время' : 'Перенести занятие'}
+                      </Button>
+                      <Button variant="quiet" className="lesson-cancel-action" disabled={busy}
+                        onClick={() => { setCancelling(booking.id); setNotice(''); setError(''); }}>Отменить</Button>
+                    </div>
+                  </details>
                 )}
                 {moving === booking.id && <ReschedulePanel key={booking.id} teacher={teacher} token={token}
                   preferred={linkedMove?.bookingId === booking.id ? linkedMove : undefined}
@@ -333,7 +392,7 @@ export function Schedule({ teacher, token, view, todayRequest }: {
                     setNotice(message);
                     setRevision((value) => value + 1);
                   }} />}
-                {!teacher && (cancelling === booking.id ? (
+                {!teacher && cancelling === booking.id && (
                   <div className="confirmation">
                     <Notice tone={booking.cancellationChargeApplies ? 'warning' : 'info'}>
                       {booking.cancellationChargeApplies
@@ -356,9 +415,7 @@ export function Schedule({ teacher, token, view, todayRequest }: {
                       <Button variant="quiet" disabled={busy} onClick={() => setCancelling(null)}>Оставить урок</Button>
                     </div>
                   </div>
-                ) : <Button variant="quiet" disabled={busy}
-                  aria-label={`Отменить урок на ${display.format(new Date(booking.startsAt))}`}
-                  onClick={() => { setMoving(null); setCancelling(booking.id); setNotice(''); setError(''); }}>Отменить урок</Button>)}
+                )}
                 {!!booking.moves?.length && <LessonMoves moves={booking.moves} />}
               </li>
             ))}</ul>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Icon, IconButton } from './ui';
+import { Button, IconButton } from './ui';
 
 const shortDay = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' });
 const fullDay = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' });
@@ -28,8 +28,8 @@ export function startOfWeek(value: Date) {
   return shiftDay(value, -((value.getDay() + 6) % 7));
 }
 
-export function LessonCalendar({ selected, onSelect, markers, weekOnly }: {
-  selected: Date; onSelect: (value: Date) => void; markers: Map<string, Set<CalendarMarker>>; weekOnly?: boolean;
+export function LessonCalendar({ selected, onSelect, markers, zoneLabel }: {
+  selected: Date; onSelect: (value: Date) => void; markers: Map<string, Set<CalendarMarker>>; zoneLabel: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [monthOffset, setMonthOffset] = useState(0);
@@ -47,29 +47,35 @@ export function LessonCalendar({ selected, onSelect, markers, weekOnly }: {
   function select(value: Date) {
     onSelect(value);
     setMonthOffset(0);
-    setExpanded(false);
+  }
+
+  function toggleMonth() {
+    setMonthOffset(0);
+    setExpanded(!expanded);
   }
 
   return (
     <section className="lesson-calendar" aria-label="Календарь занятий">
       <div className="calendar-toolbar">
-        {weekOnly ? <strong>{monthLabel.format(selected)}</strong> :
-        <Button variant="quiet" className="calendar-toggle" aria-expanded={expanded} aria-controls="lesson-calendar-days"
-          onClick={() => { setMonthOffset(0); setExpanded(!expanded); }}>
-          <Icon name="schedule" />
-          <span>{monthLabel.format(expanded ? month : selected)}</span>
-          <Icon name={expanded ? 'up' : 'down'} />
-        </Button>}
+        <div className="calendar-heading">
+          <button type="button" className="calendar-title" aria-expanded={expanded} aria-controls="lesson-calendar-days"
+            onClick={toggleMonth}>{monthLabel.format(expanded ? month : selected)}</button>
+          <p className="muted">Часовой пояс: <strong>{zoneLabel}</strong></p>
+        </div>
         <div className="actions calendar-arrows">
           <IconButton icon="left" label={expanded ? 'Предыдущий месяц' : 'Предыдущая неделя'} variant="quiet"
             onClick={() => expanded ? setMonthOffset((value) => value - 1) : select(shiftDay(selected, -7))} />
           <IconButton icon="right" label={expanded ? 'Следующий месяц' : 'Следующая неделя'} variant="quiet"
             onClick={() => expanded ? setMonthOffset((value) => value + 1) : select(shiftDay(selected, 7))} />
+          <Button className="calendar-switch" aria-label={expanded ? 'Показать неделю' : 'Показать месяц'}
+            aria-expanded={expanded} aria-controls="lesson-calendar-days" onClick={toggleMonth}>
+            <span className="design-icon design-icon--calendar" aria-hidden="true" />
+          </Button>
         </div>
       </div>
       <div className="calendar-grid" id="lesson-calendar-days" data-expanded={expanded}>
         {expanded && weekdays.map((day) => <span className="calendar-weekday" key={day} aria-hidden="true">{day}</span>)}
-        {Array.from({ length: empty }, (_, index) => <span key={`empty-${index}`} />)}
+        {Array.from({ length: empty }, (_, index) => <span className="calendar-blank" key={`empty-${index}`} />)}
         {Array.from({ length: count }, (_, index) => {
           const day = shiftDay(first, index);
           const key = localDateKey(day);

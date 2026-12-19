@@ -16,6 +16,8 @@ Run `npm test` for time validation. Set `TEST_DATABASE_URL` to a separate, migra
 
 ## Weekly booking series
 
+The teacher's lesson dialog can publish a single open slot or assign a lesson directly to a student. For direct assignment it uses the same atomic booking endpoint with one occurrence or a weekly series. A one-off assignment accepts one item in `lessons` and follows the same conflict and retry rules. Weekly repetition requires a student and 2–12 occurrences.
+
 A teacher selects an existing student, the first date, a local start time and 2–12 consecutive weeks. The form generates the dates in the teacher's device IANA zone. Each hour-long lesson becomes an active booking immediately and uses the existing cancellation, transfer and credit rules. A series ends after its last scheduled lesson.
 
 `POST /api/schedule/bookings/weekly` accepts `studentId`, `timeZone` and an ordered `lessons` array with an operation UUID and a canonical UTC `startsAt` per item. The server verifies the weekly cadence in the supplied zone. The calendar transaction creates the slots and owned bookings together using the existing tables and overlap constraint. Identical operation IDs retry without creating new lessons. Invalid input returns 400, an unknown student returns 404, and a collision or conflicting ID returns 409. Any conflict rolls back the full series. Nonexistent local times require a different start time.

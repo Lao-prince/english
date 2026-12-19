@@ -12,8 +12,8 @@ const teacherViews = [
   { id: 'students', label: 'Ученики', title: 'Ученики', icon: 'students' },
 ] as const;
 const studentViews = [
-  { id: 'schedule', label: 'Запись', title: 'Запись на урок', icon: 'schedule' },
   { id: 'lessons', label: 'Занятия', title: 'Занятия', icon: 'lessons' },
+  { id: 'schedule', label: 'Запись', title: 'Запись на урок', icon: 'schedule' },
   { id: 'subscription', label: 'Абонемент', title: 'Абонемент', icon: 'subscription' },
 ] as const;
 type ViewId = (typeof teacherViews | typeof studentViews)[number]['id'];
@@ -29,11 +29,12 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
     const start = new URLSearchParams(data).get('start_param');
     return readView() ?? (!teacher && start?.startsWith('move_') ? 'lessons' : null);
   });
-  const [todayRequest, setTodayRequest] = useState(0);
+  const [refreshRequest, setRefreshRequest] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
   const allowed = teacher ? teacherViews : studentViews;
-  const current = allowed.find(({ id }) => id === requested) ?? allowed[0];
+  const defaultView = teacher ? teacherViews[0] : studentViews[1];
+  const current = allowed.find(({ id }) => id === requested) ?? defaultView;
 
   useEffect(() => {
     const restore = () => {
@@ -54,7 +55,7 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
 
   function viewUrl(id: ViewId) {
     const url = new URL(window.location.href);
-    if (id === allowed[0].id) url.searchParams.delete('view');
+    if (id === defaultView.id) url.searchParams.delete('view');
     else url.searchParams.set('view', id);
     return url;
   }
@@ -74,24 +75,21 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
                   moveFocus.current = true;
                   setRequested(id);
                 }}>
-                <span className="nav-icon"><Icon name={icon} /></span><span>{label}</span>
+                <span className="nav-icon">{id === 'students' ? <Icon name={icon} /> :
+                  <span className={`design-icon design-icon--${id}`} aria-hidden="true" />}</span><span>{label}</span>
               </a>
             ))}
           </nav>
-          <button type="button" className="dock-today" aria-label="Показать занятия на сегодня" onClick={() => {
-            if (current.id !== 'lessons') {
-              window.history.pushState(null, '', viewUrl('lessons'));
-              moveFocus.current = true;
-              setRequested('lessons');
-            }
-            window.scrollTo(0, 0);
-            setTodayRequest((value) => value + 1);
-          }}><Icon name="schedule" /></button>
+          {(current.id === 'lessons' || current.id === 'schedule') &&
+            <button type="button" className="dock-refresh" aria-label="Обновить расписание"
+              onClick={() => setRefreshRequest((value) => value + 1)}>
+              <span className="design-icon design-icon--refresh" aria-hidden="true" />
+            </button>}
         </div>
       </header>
       <main className="content" id="main-content" {...fieldValidation}>
         <h1 className="sr-only" ref={heading} tabIndex={-1}>{current.title}</h1>
-        <Schedule teacher={teacher} token={token} view={current.id} todayRequest={todayRequest} />
+        <Schedule teacher={teacher} token={token} view={current.id} refreshRequest={refreshRequest} />
         {!teacher && current.id === 'subscription' && <div className="schedule-stack">
           <CreditLedger token={token} />
           <LessonHistory token={token} />

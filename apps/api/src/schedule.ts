@@ -47,7 +47,7 @@ export async function scheduleRoutes(
       type: 'object', additionalProperties: false, required: ['studentId', 'timeZone', 'lessons'],
       properties: {
         studentId: uuid, timeZone: publication.properties.timeZone,
-        lessons: { type: 'array', minItems: 2, maxItems: 12, items: {
+        lessons: { type: 'array', minItems: 1, maxItems: 12, items: {
           type: 'object', additionalProperties: false, required: ['id', 'startsAt'],
           properties: { id: uuid, startsAt: publication.properties.startsAt },
         } },

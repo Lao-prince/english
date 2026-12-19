@@ -39,8 +39,8 @@ export function sameLessonDay(now: Date, startsAt: Date, timeZone: string) {
 
 export function weeklyIntervals(input: WeeklyBooking) {
   const { lessons, timeZone } = input;
-  if (lessons.length < 2 || lessons.length > 12 || new Set(lessons.map(({ id }) => id)).size !== lessons.length) {
-    throw new ScheduleError(400, 'Choose 2 to 12 distinct weekly lessons.');
+  if (lessons.length < 1 || lessons.length > 12 || new Set(lessons.map(({ id }) => id)).size !== lessons.length) {
+    throw new ScheduleError(400, 'Choose 1 to 12 distinct lessons.');
   }
   const intervals = lessons.map((lesson) => ({ id: lesson.id, ...slotInterval({ ...lesson, timeZone, durationMinutes: 60 }) }));
   const clock = new Intl.DateTimeFormat('en-GB', {

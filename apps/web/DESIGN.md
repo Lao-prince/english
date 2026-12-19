@@ -15,6 +15,8 @@ Section labels stay visible in navigation. The workspace title is visually hidde
 
 ## Calendar update
 
+The lesson list uses flat rows with a pink event rail, stacked times and a disclosure for lesson actions. The calendar title and calendar icon toggle the month grid. Selecting a date in the month keeps the grid visible. Mobile schedule refresh lives next to the navigation bar. The teacher dialog supports date, start time, student assignment and optional weekly repetition with a fixed one-hour duration.
+
 Booking is the student's default view. Its expandable calendar starts the availability list at the selected date, and later availability is grouped by date. Lessons opens on the current week and groups the student's upcoming lessons under Today and dated sections. Selecting another date brings its group forward after Today. The teacher opens a slot in a modal for the selected date. Timeline rows lead with the start and end times. Calendar and modal animations honor reduced motion. The student's subscription view includes lesson history and cancellation badges.
 
 ## Previous pink redesign

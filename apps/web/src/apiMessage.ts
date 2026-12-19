@@ -4,6 +4,7 @@ const messages = new Map([
   ['A new slot must start in the future.', 'Выберите время, которое ещё не наступило.'],
   ['New lessons must last 60 minutes.', 'Новый урок длится ровно один час.'],
   ['This time overlaps an open slot.', 'Это время пересекается с другим открытым интервалом.'],
+  ['A weekly lesson overlaps an open slot.', 'Одна из дат пересекается с существующим слотом или занятием.'],
   ['This slot does not exist.', 'Этот интервал больше недоступен.'],
   ['A booked slot cannot be closed.', 'На это время уже записались.'],
   ['This time is no longer available.', 'Это время уже недоступно для записи.'],
