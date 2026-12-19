@@ -30,6 +30,7 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
     return readView() ?? (!teacher && start?.startsWith('move_') ? 'lessons' : null);
   });
   const [refreshRequest, setRefreshRequest] = useState(0);
+  const refreshSchedule = () => setRefreshRequest((value) => value + 1);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
   const allowed = teacher ? teacherViews : studentViews;
@@ -82,14 +83,14 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
           </nav>
           {(current.id === 'lessons' || current.id === 'schedule') &&
             <button type="button" className="dock-refresh" aria-label="Обновить расписание"
-              onClick={() => setRefreshRequest((value) => value + 1)}>
+              onClick={refreshSchedule}>
               <span className="design-icon design-icon--refresh" aria-hidden="true" />
             </button>}
         </div>
       </header>
       <main className="content" id="main-content" {...fieldValidation}>
         <h1 className="sr-only" ref={heading} tabIndex={-1}>{current.title}</h1>
-        <Schedule teacher={teacher} token={token} view={current.id} refreshRequest={refreshRequest} />
+        <Schedule teacher={teacher} token={token} view={current.id} refreshRequest={refreshRequest} onRefresh={refreshSchedule} />
         {!teacher && current.id === 'subscription' && <div className="schedule-stack">
           <CreditLedger token={token} />
           <LessonHistory token={token} />

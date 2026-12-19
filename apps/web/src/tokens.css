@@ -29,6 +29,9 @@
   --info-soft: #fae7f0;
   --body-font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --calendar-lesson: var(--accent);
+  --lesson-second: #6942c5;
+  --lesson-third: #237b84;
+  --lesson-fourth: #be496d;
   --calendar-availability: var(--success);
   --calendar-action: var(--warning);
   --calendar-action-surface: var(--warning-soft);

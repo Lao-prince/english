@@ -35,8 +35,9 @@ function groupByDay<T extends Slot | Booking>(entries: T[]) {
   return [...groups];
 }
 
-export function Schedule({ teacher, token, view, refreshRequest }: {
-  teacher: boolean; token: string; view: 'schedule' | 'lessons' | 'students' | 'subscription'; refreshRequest: number;
+export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
+  teacher: boolean; token: string; view: 'schedule' | 'lessons' | 'students' | 'subscription';
+  refreshRequest: number; onRefresh: () => void;
 }) {
   const [linkedMove] = useState(() => {
     if (teacher) return null;
@@ -68,6 +69,13 @@ export function Schedule({ teacher, token, view, refreshRequest }: {
   const publisher = useRef<HTMLDialogElement>(null);
   const pending = useRef<{ key: string; ids: string[] } | null>(null);
   useEffect(() => {
+    if (!refreshRequest) return;
+    setError('');
+    const today = new Date();
+    setSlotDay(today);
+    setLessonDay(today);
+  }, [refreshRequest]);
+  useEffect(() => {
     publisher.current?.close();
   }, [view]);
   useEffect(() => {
@@ -98,6 +106,7 @@ export function Schedule({ teacher, token, view, refreshRequest }: {
   const calendarVisible = view === 'lessons' || view === 'schedule';
   const needsReply = (booking: Booking) => booking.reschedulePending === (teacher ? 'REQUEST' : 'OFFER');
   const markers = new Map<string, Set<CalendarMarker>>();
+  const lessonCounts = new Map<string, number>();
   function markDate(entry: Slot | Booking, marker: CalendarMarker) {
     const key = keyFor(entry);
     const dayMarkers = markers.get(key) ?? new Set<CalendarMarker>();
@@ -107,6 +116,8 @@ export function Schedule({ teacher, token, view, refreshRequest }: {
   if (view === 'lessons') {
     for (const booking of bookings ?? []) {
       markDate(booking, 'lesson');
+      const key = keyFor(booking);
+      lessonCounts.set(key, (lessonCounts.get(key) ?? 0) + 1);
       if (needsReply(booking)) markDate(booking, 'action');
     }
   } else if (view === 'schedule') {
@@ -206,13 +217,10 @@ export function Schedule({ teacher, token, view, refreshRequest }: {
   return (
     <section className="schedule-stack" hidden={!calendarVisible} aria-label="Расписание уроков">
       <div className="schedule-desktop-refresh">
-        <IconButton icon="refresh" label="Обновить расписание" variant="quiet" onClick={() => {
-          setError('');
-          setRevision((value) => value + 1);
-        }} />
+        <IconButton icon="refresh" label="Обновить расписание" variant="quiet" onClick={onRefresh} />
       </div>
-      <LessonCalendar key={view} selected={day} onSelect={view === 'lessons' ? setLessonDay : setSlotDay} markers={markers}
-        zoneLabel={viewerZoneLabel} />
+      <LessonCalendar key={`${view}-${refreshRequest}`} selected={day} onSelect={view === 'lessons' ? setLessonDay : setSlotDay}
+        markers={markers} lessonCounts={lessonCounts} zoneLabel={viewerZoneLabel} />
       {error && !showPublisher && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
         {teacher && calendarVisible && <div className="actions">
@@ -370,7 +378,11 @@ export function Schedule({ teacher, token, view, refreshRequest }: {
                   }}>Отменить урок</Button>
                 </div>)}
                 {!teacher && moving !== booking.id && cancelling !== booking.id && (
-                  <details className="lesson-actions">
+                  <details className="lesson-actions" onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || !event.currentTarget.open) return;
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector('summary')?.focus();
+                  }}>
                     <summary aria-label={`Действия для урока на ${display.format(new Date(booking.startsAt))}`}>
                       <span className="design-icon design-icon--more" aria-hidden="true" />
                     </summary>

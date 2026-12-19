@@ -28,13 +28,13 @@ export function startOfWeek(value: Date) {
   return shiftDay(value, -((value.getDay() + 6) % 7));
 }
 
-export function LessonCalendar({ selected, onSelect, markers, zoneLabel }: {
-  selected: Date; onSelect: (value: Date) => void; markers: Map<string, Set<CalendarMarker>>; zoneLabel: string;
+export function LessonCalendar({ selected, onSelect, markers, lessonCounts, zoneLabel }: {
+  selected: Date; onSelect: (value: Date) => void; markers: Map<string, Set<CalendarMarker>>;
+  lessonCounts: Map<string, number>; zoneLabel: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [monthOffset, setMonthOffset] = useState(0);
-  const today = new Date();
-  const todayKey = localDateKey(today);
+  const todayKey = localDateKey(new Date());
   const selectedKey = localDateKey(selected);
   const month = new Date(selected.getFullYear(), selected.getMonth() + monthOffset, 1, 12);
   const first = expanded ? month : startOfWeek(selected);
@@ -80,14 +80,20 @@ export function LessonCalendar({ selected, onSelect, markers, zoneLabel }: {
           const day = shiftDay(first, index);
           const key = localDateKey(day);
           const dayMarkers = [...(markers.get(key) ?? [])];
+          const lessonCount = lessonCounts.get(key) ?? 0;
           return <button key={key} type="button" className="calendar-day" aria-pressed={key === selectedKey}
             aria-current={key === todayKey ? 'date' : undefined}
-            aria-label={[fullDay.format(day), ...dayMarkers.map((marker) => markerLabels[marker])].join(', ')}
+            aria-label={[fullDay.format(day), ...dayMarkers.map((marker) =>
+              marker === 'lesson' ? `занятий: ${lessonCount}` : markerLabels[marker])].join(', ')}
             onClick={() => select(day)}>
             {!expanded && <span className="calendar-weekday">{shortDay.format(day)}</span>}
             <span className="calendar-number">{day.getDate()}</span>
             <span className="calendar-markers" aria-hidden="true">
-              {dayMarkers.map((marker) => <span className={`calendar-marker calendar-marker--${marker}`} key={marker} />)}
+              {dayMarkers.map((marker) => marker === 'lesson' ? (
+                <span key={marker} className="calendar-lesson-track" data-count={Math.min(lessonCount, 4)}>
+                  {Array.from({ length: Math.min(lessonCount, 4) }, (_, index) => <span key={index} />)}
+                </span>
+              ) : <span className={`calendar-marker calendar-marker--${marker}`} key={marker} />)}
             </span>
           </button>;
         })}
@@ -98,9 +104,6 @@ export function LessonCalendar({ selected, onSelect, markers, zoneLabel }: {
           {markerNames[marker]}
         </li>)}
       </ul>}
-      {(selectedKey !== todayKey || monthOffset !== 0) && <div className="calendar-today">
-        <Button variant="quiet" onClick={() => select(today)}>Сегодня</Button>
-      </div>}
     </section>
   );
 }

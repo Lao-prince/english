@@ -5,6 +5,8 @@ const contentTypes = {
   html: 'text/html; charset=utf-8',
   css: 'text/css; charset=utf-8',
   js: 'text/javascript; charset=utf-8',
+  svg: 'image/svg+xml',
+  woff2: 'font/woff2',
 };
 
 function proxyApi(incoming, outgoing) {
@@ -53,7 +55,7 @@ createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, async (incoming
   }
 
   const file = path === '/' ? '/index.html' : path;
-  if (file !== '/index.html' && !/^\/assets\/[\w.-]+\.(css|js)$/.test(file)) {
+  if (file !== '/index.html' && !/^\/assets\/[\w.-]+\.(css|js|svg|woff2)$/.test(file)) {
     outgoing.writeHead(404).end();
     return;
   }
