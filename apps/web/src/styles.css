@@ -108,19 +108,20 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .agenda-group { display: grid; gap: var(--space-2); }
 .agenda-date { margin: 0; color: var(--text-primary); font-size: var(--text-body); line-height: var(--leading-small); font-weight: var(--font-normal); }
 .agenda-date::first-letter { text-transform: uppercase; }
-.agenda-event { display: flex; flex-basis: 100%; align-items: start; gap: var(--space-3); }
+.agenda-event { display: flex; flex: 1 1 12rem; align-items: center; gap: var(--space-3); }
 .lesson-row--student { position: relative; border: 0; border-block-start: var(--border-width) solid var(--border); border-radius: 0; background: transparent; padding: var(--space-3) 0 var(--space-3) var(--space-2); }
-.lesson-row--student .agenda-event { flex: 1 1 12rem; align-items: center; }
 .lesson-row--student .agenda-time { position: relative; color: var(--text-primary); padding-inline-start: var(--space-3); }
 .lesson-row--student .agenda-time::before { content: ''; position: absolute; inset-inline-start: 0; inset-block-start: 50%; inline-size: 40px; block-size: 3px; transform-origin: 0 50%; transform: translate(1.5px, -20px) rotate(90deg); background: var(--lesson-rail) center no-repeat; }
 .lesson-row--student { --lesson-rail: url('./lesson-icons/lesson-rail-pink.svg'); }
 .lesson-row--student[data-lesson-color="1"] { --lesson-rail: url('./lesson-icons/lesson-rail-purple.svg'); }
 .lesson-row--student[data-lesson-color="2"] { --lesson-rail: url('./lesson-icons/lesson-rail-magenta.svg'); }
+.lesson-actions { position: relative; }
 .lesson-actions summary { display: grid; place-items: center; width: var(--control-size); height: var(--control-size); border-radius: var(--space-1); cursor: pointer; color: var(--text-secondary); list-style: none; }
 .lesson-actions summary::-webkit-details-marker { display: none; }
 .lesson-actions[open] summary { background: var(--surface-secondary); color: var(--text-primary); }
 .lesson-actions[open] { z-index: 2; }
-.lesson-actions-panel { display: grid; position: absolute; inset-inline-end: 0; padding: var(--space-1); min-inline-size: 11.5rem; border: var(--border-width) solid var(--border); border-radius: var(--radius-filled); background: var(--surface); box-shadow: var(--dock-shadow); }
+.lesson-actions-panel { display: grid; position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + var(--space-1)); padding: var(--space-1); min-inline-size: 11.5rem; border: var(--border-width) solid var(--border); border-radius: var(--radius-filled); background: var(--surface); box-shadow: var(--dock-shadow); }
+.lesson-actions[data-placement="above"] .lesson-actions-panel { inset-block-start: auto; inset-block-end: calc(100% + var(--space-1)); }
 .lesson-actions-panel .button { inline-size: 100%; justify-content: flex-start; color: var(--text-primary); }
 .lesson-actions-panel .lesson-cancel-action { color: var(--danger); }
 .lesson-calendar { background: transparent; padding: 0; }
@@ -149,6 +150,9 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .lesson-calendar, .agenda-group, .app-dock { font-family: var(--schedule-font); }
 .slot-dialog { margin: auto; inline-size: min(calc(100% - 2 * var(--gutter)), var(--reading-width)); max-block-size: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--space-8)); overflow: auto; border: var(--border-width) solid var(--border); border-radius: var(--radius-filled); background: var(--surface); color: var(--text-primary); }
 .slot-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+@media (max-width: 47.999rem) {
+  .lesson-action-dialog { position: fixed; inset: auto 0 0; margin: 0; inline-size: 100%; max-inline-size: none; border-end-start-radius: 0; border-end-end-radius: 0; padding-block-end: var(--safe-bottom); }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .calendar-day, .button, .app-nav a { transition: background-color 160ms ease-out, color 160ms ease-out; }

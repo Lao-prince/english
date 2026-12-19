@@ -1,5 +1,5 @@
 import { ReschedulePanel } from './ReschedulePanel';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button, EmptyState, Field, Icon, IconButton, LoadingState, Notice, Panel } from './ui';
 import { LessonMoves, type LessonMove } from './LessonMoves';
 import { StudentAvatar } from './StudentAvatar';
@@ -15,6 +15,34 @@ type Booking = Pick<Slot, 'id' | 'startsAt' | 'endsAt'> & {
   studentAvatarUrl?: string | null;
 };
 const endpoint = '/api/schedule/slots';
+
+function dismissLessonMenu(button: HTMLButtonElement) {
+  const menu = button.closest('details');
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector('summary')?.focus();
+}
+
+function LessonActionDialog({ title, children, close, busy }: {
+  title: string; children: ReactNode; close: () => void; busy: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  return <dialog ref={dialog} className="slot-dialog lesson-action-dialog" aria-label={title} onCancel={(event) => {
+    event.preventDefault();
+    if (!busy) close();
+  }}>
+    <Panel>
+      <h2>{title}</h2>
+      {children}
+    </Panel>
+  </dialog>;
+}
 const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const viewerZoneLabel = viewerZone === 'Europe/Moscow' ? 'Москва' : new Intl.DateTimeFormat('ru-RU', { timeZone: viewerZone, timeZoneName: 'longGeneric' })
   .formatToParts().find(({ type }) => type === 'timeZoneName')?.value ?? viewerZone;
@@ -69,6 +97,17 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
   const [students, setStudents] = useState<StudentOption[] | null>(null);
   const [showPublisher, setShowPublisher] = useState(false);
   const publisher = useRef<HTMLDialogElement>(null);
+  const scheduleRoot = useRef<HTMLElement>(null);
+  useEffect(() => {
+    function dismissOutside(event: PointerEvent) {
+      if (!(event.target instanceof Node)) return;
+      for (const menu of scheduleRoot.current?.querySelectorAll<HTMLDetailsElement>('.lesson-actions[open]') ?? []) {
+        if (!menu.contains(event.target)) menu.open = false;
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, []);
   const pending = useRef<{ key: string; ids: string[] } | null>(null);
   useEffect(() => {
     if (!refreshRequest) return;
@@ -221,7 +260,7 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
   }
 
   return (
-    <section className="schedule-stack" hidden={!calendarVisible} aria-label="Расписание уроков">
+    <section ref={scheduleRoot} className="schedule-stack" hidden={!calendarVisible} aria-label="Расписание уроков">
       <div className="schedule-desktop-refresh">
         <IconButton icon="refresh" label="Обновить расписание" variant="quiet" onClick={onRefresh} />
       </div>
@@ -365,7 +404,9 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
                 {needsReply(booking) && <p className="agenda-action">
                   {teacher ? 'Ученик просит перенести урок' : 'Преподаватель предложил новое время'}
                 </p>}
-                {teacher && (cancelling === booking.id ? (
+                {view === 'lessons' && teacher && cancelling === booking.id && (
+                  <LessonActionDialog title="Отменить занятие" close={() => setCancelling(null)} busy={busy}>
+                  {error && <Notice tone="danger">{error}</Notice>}
                   <form className="confirmation" onSubmit={(event) => void teacherCancel(event, booking.id)}>
                     <p>Урок будет отменён без списания занятия у ученика.</p>
                     <Field label="Причина для ученика (необязательно)">
@@ -382,24 +423,19 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
                       <Button variant="quiet" disabled={busy} onClick={() => setCancelling(null)}>Оставить урок</Button>
                     </div>
                   </form>
-                ) : moving !== booking.id && <div className="actions">
-                  <Button variant="quiet" disabled={busy} onClick={() => {
-                    setMoving(booking.id);
-                    setCancelling(null);
-                    setNotice('');
-                    setError('');
-                  }}>{booking.reschedulePending === 'REQUEST' ? 'Запрос на перенос' : 'Предложить перенос'}</Button>
-                  <Button variant="quiet" disabled={busy} onClick={() => {
-                    setMoving(null);
-                    setCancelling(booking.id);
-                    setCancellationReason('');
-                    setReopenSlot(false);
-                    setNotice('');
-                    setError('');
-                  }}>Отменить урок</Button>
-                </div>)}
-                {!teacher && moving !== booking.id && cancelling !== booking.id && (
-                  <details className="lesson-actions" onKeyDown={(event) => {
+                  </LessonActionDialog>
+                )}
+                  <details className="lesson-actions" onToggle={(event) => {
+                    if (!event.currentTarget.open) return;
+                    const trigger = event.currentTarget.querySelector('summary');
+                    if (!trigger) return;
+                    const bounds = trigger.getBoundingClientRect();
+                    const panel = event.currentTarget.querySelector('.lesson-actions-panel');
+                    const height = panel?.getBoundingClientRect().height ?? 0;
+                    const viewportTop = window.visualViewport?.offsetTop ?? 0;
+                    const viewportBottom = viewportTop + (window.visualViewport?.height ?? window.innerHeight);
+                    event.currentTarget.dataset.placement = bounds.bottom + height + 4 > viewportBottom && bounds.top - viewportTop >= height + 4 ? 'above' : 'below';
+                  }} onKeyDown={(event) => {
                     if (event.key !== 'Escape' || !event.currentTarget.open) return;
                     event.currentTarget.open = false;
                     event.currentTarget.querySelector('summary')?.focus();
@@ -408,15 +444,32 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
                       <span className="design-icon design-icon--more" aria-hidden="true" />
                     </summary>
                     <div className="lesson-actions-panel">
-                      <Button variant="quiet" disabled={busy} onClick={() => { setMoving(booking.id); setCancelling(null); }}>
-                        {booking.reschedulePending === 'OFFER' ? 'Выбрать новое время' : 'Перенести занятие'}
+                      <Button variant="quiet" disabled={busy} onClick={(event) => {
+                        dismissLessonMenu(event.currentTarget);
+                        setMoving(booking.id);
+                        setCancelling(null);
+                        setError('');
+                        setNotice('');
+                      }}>
+                        {teacher ? (booking.reschedulePending === 'REQUEST' ? 'Запрос на перенос' : 'Предложить перенос') :
+                          booking.reschedulePending === 'OFFER' ? 'Выбрать новое время' : 'Запрос на перенос'}
                       </Button>
                       <Button variant="quiet" className="lesson-cancel-action" disabled={busy}
-                        onClick={() => { setCancelling(booking.id); setNotice(''); setError(''); }}>Отменить</Button>
+                        onClick={(event) => {
+                          dismissLessonMenu(event.currentTarget);
+                          setMoving(null);
+                          setCancelling(booking.id);
+                          setCancellationReason('');
+                          setReopenSlot(false);
+                          setNotice('');
+                          setError('');
+                        }}>Отменить</Button>
                     </div>
                   </details>
-                )}
-                {moving === booking.id && <ReschedulePanel key={booking.id} teacher={teacher} token={token}
+                {view === 'lessons' && moving === booking.id && <LessonActionDialog
+                  title={teacher ? 'Перенос занятия' : booking.reschedulePending === 'OFFER' ? 'Выбрать новое время' : 'Запрос на перенос'}
+                  close={() => setMoving(null)} busy={busy}>
+                  <ReschedulePanel key={booking.id} teacher={teacher} token={token}
                   preferred={linkedMove?.bookingId === booking.id ? linkedMove : undefined}
                   bookingId={booking.id} slots={slots ?? []} close={() => setMoving(null)}
                   changed={(message, startsAt) => {
@@ -424,9 +477,12 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
                     if (startsAt) setLessonDay(new Date(startsAt));
                     setNotice(message);
                     setRevision((value) => value + 1);
-                  }} />}
-                {!teacher && cancelling === booking.id && (
+                  }} />
+                </LessonActionDialog>}
+                {view === 'lessons' && !teacher && cancelling === booking.id && (
+                  <LessonActionDialog title="Отменить занятие" close={() => setCancelling(null)} busy={busy}>
                   <div className="confirmation">
+                    {error && <Notice tone="danger">{error}</Notice>}
                     <Notice tone={booking.cancellationChargeApplies ? 'warning' : 'info'}>
                       {booking.cancellationChargeApplies
                         ? 'По времени преподавателя урок уже сегодня. При отмене он будет считаться оплаченным.'
@@ -448,6 +504,7 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
                       <Button variant="quiet" disabled={busy} onClick={() => setCancelling(null)}>Оставить урок</Button>
                     </div>
                   </div>
+                  </LessonActionDialog>
                 )}
                 {!!booking.moves?.length && <LessonMoves moves={booking.moves} />}
               </li>
