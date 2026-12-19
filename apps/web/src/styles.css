@@ -68,28 +68,29 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .calendar-toggle { flex-wrap: wrap; justify-content: start; padding-inline: var(--space-2); text-align: start; }
 .calendar-toggle > span { text-transform: capitalize; }
 .calendar-arrows { flex: none; gap: 0; }
-.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); margin-block: var(--space-2); }
-.calendar-weekday { color: var(--text-secondary); font-size: var(--text-small); line-height: var(--leading-small); text-align: center; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: var(--space-1); margin-block-start: var(--space-4); touch-action: pan-y; }
+.calendar-weekday { color: var(--text-secondary); font-size: var(--text-body); line-height: var(--leading-small); text-align: center; text-transform: capitalize; }
 .calendar-day { display: grid; min-block-size: var(--control-size); gap: var(--space-1); place-items: center; padding: var(--space-1); border-radius: var(--radius-filled); }
 .calendar-day:hover { background: var(--surface-secondary); }
 .calendar-day[aria-pressed="true"] { font-weight: var(--font-bold); }
 .calendar-day[aria-pressed="true"] .calendar-weekday { color: inherit; }
 .calendar-day[aria-current="date"] .calendar-number { text-decoration: underline; text-underline-offset: var(--space-1); }
 .calendar-number { font-variant-numeric: tabular-nums; }
-.calendar-markers, .calendar-legend, .calendar-legend li { display: flex; align-items: center; gap: var(--space-1); }
+.calendar-markers { display: flex; align-items: center; gap: var(--space-1); }
 .calendar-markers { min-block-size: var(--space-2); }
 .calendar-marker { flex: none; inline-size: var(--space-2); block-size: var(--space-1); background: var(--marker-color); }
 .calendar-marker--lesson { --marker-color: var(--calendar-lesson); }
 .calendar-marker--availability { --marker-color: var(--calendar-availability); inline-size: var(--space-1); }
 .calendar-marker--action { --marker-color: var(--calendar-action); inline-size: var(--space-2); block-size: var(--space-2); background: transparent; border: var(--border-width) solid var(--marker-color); border-radius: 50%; }
 .calendar-day[aria-pressed="true"] .calendar-marker { --marker-color: currentColor; }
-.calendar-legend { flex-wrap: wrap; column-gap: var(--space-3); padding: 0; margin: 0 0 var(--space-2); list-style: none; color: var(--text-secondary); font-size: var(--text-small); }
 .calendar-lesson-track { display: flex; inline-size: 2.5rem; max-inline-size: 100%; block-size: 6px; border-radius: var(--space-1); overflow: hidden; }
-.calendar-lesson-track[data-count="1"] { inline-size: 6px; }
-.calendar-lesson-track span { flex: 1; background: var(--calendar-lesson); }
-.calendar-lesson-track span:nth-child(2) { background: var(--lesson-second); }
-.calendar-lesson-track span:nth-child(3) { background: var(--lesson-third); }
-.calendar-lesson-track span:nth-child(4) { background: var(--lesson-fourth); }
+.calendar-lesson-track[data-count="1"] { inline-size: 6px; background: url('./lesson-icons/lesson-dot.svg') center no-repeat; }
+.calendar-lesson-track[data-count="1"] span { background: none; }
+.calendar-lesson-track span { flex: 1; background: #ff9197; }
+.calendar-lesson-track span:nth-child(2) { background: #653ec5; }
+.calendar-lesson-track[data-count="3"] span:nth-child(2), .calendar-lesson-track[data-count="4"] span:nth-child(2) { background: #0c7a82; }
+.calendar-lesson-track span:nth-child(3) { background: #653ec5; }
+.calendar-lesson-track span:nth-child(4) { background: #e15dc8; }
 .calendar-day { min-inline-size: 0; }
 .calendar-markers { max-inline-size: 100%; }
 .calendar-marker--lesson { inline-size: 6px; block-size: 6px; border-radius: 50%; }
@@ -102,16 +103,16 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .lesson-card--booked .icon-tile { background: var(--info-soft); color: var(--info); }
 .lesson-card--booked { border-inline-start: var(--space-1) solid var(--calendar-lesson); }
 .agenda-group { display: grid; gap: var(--space-2); }
-.agenda-date { margin: 0; color: var(--text-primary); font-size: var(--text-small); font-weight: var(--font-semibold); }
+.agenda-date { margin: 0; color: var(--text-primary); font-size: var(--text-body); line-height: var(--leading-small); font-weight: var(--font-normal); }
 .agenda-date::first-letter { text-transform: uppercase; }
 .agenda-event { display: flex; flex-basis: 100%; align-items: start; gap: var(--space-3); }
 .lesson-row--student { position: relative; border: 0; border-block-start: var(--border-width) solid var(--border); border-radius: 0; background: transparent; padding: var(--space-3) 0 var(--space-3) var(--space-2); }
 .lesson-row--student .agenda-event { flex: 1 1 12rem; align-items: center; }
-.lesson-row--student .agenda-time { color: var(--text-primary); border-inline-start: 3px solid var(--calendar-lesson); padding-inline-start: var(--space-3); }
-.lesson-row--student:nth-child(4n + 2) .agenda-time { border-inline-start-color: var(--lesson-second); }
-.lesson-row--student:nth-child(4n + 3) .agenda-time { border-inline-start-color: var(--lesson-third); }
-.lesson-row--student:nth-child(4n + 4) .agenda-time { border-inline-start-color: var(--lesson-fourth); }
-.lesson-row--student .icon-tile { display: none; }
+.lesson-row--student .agenda-time { position: relative; color: var(--text-primary); padding-inline-start: var(--space-3); }
+.lesson-row--student .agenda-time::before { content: ''; position: absolute; inset-inline-start: 0; inset-block-start: 50%; inline-size: 40px; block-size: 3px; transform-origin: 0 50%; transform: translate(1.5px, -20px) rotate(90deg); background: var(--lesson-rail) center no-repeat; }
+.lesson-row--student { --lesson-rail: url('./lesson-icons/lesson-rail-pink.svg'); }
+.lesson-row--student[data-lesson-color="1"] { --lesson-rail: url('./lesson-icons/lesson-rail-purple.svg'); }
+.lesson-row--student[data-lesson-color="2"] { --lesson-rail: url('./lesson-icons/lesson-rail-magenta.svg'); }
 .lesson-actions summary { display: grid; place-items: center; width: var(--control-size); height: var(--control-size); border-radius: var(--space-1); cursor: pointer; color: var(--text-secondary); list-style: none; }
 .lesson-actions summary::-webkit-details-marker { display: none; }
 .lesson-actions[open] summary { background: var(--surface-secondary); color: var(--text-primary); }
@@ -120,7 +121,10 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .lesson-actions-panel .button { inline-size: 100%; justify-content: flex-start; color: var(--text-primary); }
 .lesson-actions-panel .lesson-cancel-action { color: var(--danger); }
 .lesson-calendar { background: transparent; padding: 0; }
-.calendar-title { font-size: var(--text-body); line-height: var(--leading-body); text-align: start; text-transform: capitalize; }
+.calendar-title { font-size: 1.125rem; line-height: var(--leading-small); text-align: start; text-transform: capitalize; }
+.calendar-arrow { inline-size: var(--control-size); padding: 0; color: var(--text-primary); }
+.design-icon--chevron { --icon-asset: url('./lesson-icons/chevron.svg'); inline-size: var(--icon-size); block-size: var(--icon-size); }
+.calendar-arrow--next .design-icon { transform: rotate(180deg); }
 .calendar-heading p strong { color: var(--text-primary); font-weight: var(--font-normal); }
 .calendar-switch { inline-size: var(--control-size); padding: 0; border-radius: 50%; }
 .calendar-day { border-radius: 0; }
@@ -129,11 +133,12 @@ h2 { color: var(--section-title); font-size: var(--text-section); font-weight: v
 .calendar-day:hover .calendar-number { background: var(--surface-secondary); }
 .calendar-day[aria-pressed="true"] .calendar-number { background: var(--text-primary); color: var(--background); }
 .calendar-day[aria-pressed="true"] .calendar-weekday { color: var(--accent); }
-.calendar-day[aria-pressed="true"] .calendar-marker--lesson { --marker-color: var(--calendar-lesson); }
+.calendar-day[data-weekend][aria-pressed="false"] :is(.calendar-number, .calendar-weekday) { color: var(--text-secondary); }
 .calendar-grid[data-expanded="true"] { gap: 0; }
 .calendar-grid[data-expanded="true"] :is(.calendar-day, .calendar-blank) { border-block-start: var(--border-width) solid var(--border); }
 .calendar-grid[data-expanded="true"] > .calendar-weekday { padding-block-end: var(--space-2); }
-.agenda-time { flex: 0 0 3.5rem; color: var(--calendar-lesson); font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+.agenda-time { flex: none; color: var(--calendar-lesson); font-size: var(--text-small); line-height: var(--leading-small); font-weight: var(--font-normal); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lesson-calendar, .agenda-group, .app-dock { font-family: var(--schedule-font); }
 .slot-dialog { margin: auto; inline-size: min(calc(100% - 2 * var(--gutter)), var(--reading-width)); max-block-size: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--space-8)); overflow: auto; border: var(--border-width) solid var(--border); border-radius: var(--radius-filled); background: var(--surface); color: var(--text-primary); }
 .slot-dialog::backdrop { background: rgb(0 0 0 / 48%); }
 

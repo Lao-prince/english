@@ -20,7 +20,8 @@ const viewerZoneLabel = new Intl.DateTimeFormat('ru-RU', { timeZone: viewerZone,
   .formatToParts().find(({ type }) => type === 'timeZoneName')?.value ?? viewerZone;
 const display = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 const fullDay = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' });
-const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', month: 'long', day: 'numeric' });
+const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'long' });
+const datedWeekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', month: 'long', day: 'numeric' });
 type StudentOption = { id: string; displayName: string | null; telegramName: string | null; telegramUsername: string | null };
 const keyFor = (entry: Slot | Booking) => localDateKey(new Date(entry.startsAt));
 
@@ -94,6 +95,7 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
   }, [teacher, showPublisher, token]);
   const day = view === 'lessons' ? lessonDay : slotDay;
   const todayKey = localDateKey(new Date());
+  const endOfCurrentWeek = localDateKey(shiftDay(startOfWeek(new Date()), 7));
   const dayKey = localDateKey(day);
   const slotGroups = groupByDay(slots?.filter((entry) => teacher ? keyFor(entry) === dayKey : keyFor(entry) >= dayKey) ?? []);
   const weekStart = startOfWeek(day);
@@ -101,6 +103,7 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
   const nextWeekKey = localDateKey(shiftDay(weekStart, 7));
   const weekBookings = bookings?.filter((entry) => keyFor(entry) >= weekStartKey && keyFor(entry) < nextWeekKey);
   const visibleBookings = teacher ? weekBookings : bookings;
+  const lessonColors = new Map((bookings ?? []).map(({ id }, index) => [id, index % 3]));
   const dayPriority = (key: string) => !teacher && key === todayKey ? 0 : key === dayKey ? 1 : 2;
   const bookingGroups = groupByDay(visibleBookings ?? []).sort(([left], [right]) => dayPriority(left) - dayPriority(right));
   const calendarVisible = view === 'lessons' || view === 'schedule';
@@ -327,19 +330,20 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
         </EmptyState>}
         {bookingGroups.map(([key, group]) => (
           <section key={key} className="agenda-group">
-            <h3 className="agenda-date">{key === todayKey ? 'Сегодня' : weekday.format(new Date(group[0].startsAt))} ({group.length})</h3>
+            <h3 className="agenda-date">{key === todayKey ? 'Сегодня' :
+              (key < endOfCurrentWeek ? weekday : datedWeekday).format(new Date(group[0].startsAt))}</h3>
             <ul className="lesson-cards">{group.map((booking) => (
-              <li key={booking.id} className={`item-row lesson-row lesson-card lesson-card--booked${teacher ? '' : ' lesson-row--student'}`}>
+              <li key={booking.id} data-lesson-color={lessonColors.get(booking.id)}
+                className={`item-row lesson-row lesson-card lesson-card--booked${teacher ? '' : ' lesson-row--student'}`}>
                 <div className="agenda-event">
-                  <p className="agenda-time"><LessonTime {...booking} stacked /></p>
-                  <div className="lesson-card-main">
-                    {teacher ? <StudentAvatar name={booking.studentDisplayName} url={booking.studentAvatarUrl} /> :
-                      <span className="icon-tile"><Icon name="lessons" /></span>}
+                  <p className="agenda-time"><LessonTime {...booking} /></p>
+                  {teacher && <div className="lesson-card-main">
+                    <StudentAvatar name={booking.studentDisplayName} url={booking.studentAvatarUrl} />
                     <div>
-                      <p className="item-title">{booking.studentDisplayName ?? 'Урок английского'}</p>
+                      {booking.studentDisplayName && <p className="item-title">{booking.studentDisplayName}</p>}
                       {booking.studentReference && !booking.studentDisplayName && <p className="muted">ID ученика: {booking.studentReference}</p>}
                     </div>
-                  </div>
+                  </div>}
                 </div>
                 {needsReply(booking) && <p className="agenda-action">
                   {teacher ? 'Ученик просит перенести урок' : 'Преподаватель предложил новое время'}
