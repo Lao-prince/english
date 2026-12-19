@@ -76,7 +76,7 @@ export function Workspace({ teacher, token }: { teacher: boolean; token: string 
                   moveFocus.current = true;
                   setRequested(id);
                 }}>
-                <span className="nav-icon">{id === 'students' ? <Icon name={icon} /> :
+                <span className="nav-icon">{id === 'lessons' ? <Icon name="book" /> : id === 'students' ? <Icon name={icon} /> :
                   <span className={`design-icon design-icon--${id}`} aria-hidden="true" />}</span><span>{label}</span>
               </a>
             ))}

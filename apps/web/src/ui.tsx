@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, FormEvent, ReactNode } from 'react';
 
 export const paths = {
+  book: 'M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v13M6 8h3m-3 3h3m6-3h3m-3 3h3',
   subscription: 'M4 7h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm-2 4h20M6 15h4',
   left: 'm15 6-6 6 6 6',
   right: 'm9 6 6 6-6 6',

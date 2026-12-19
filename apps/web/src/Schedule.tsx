@@ -16,7 +16,7 @@ type Booking = Pick<Slot, 'id' | 'startsAt' | 'endsAt'> & {
 };
 const endpoint = '/api/schedule/slots';
 const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const viewerZoneLabel = new Intl.DateTimeFormat('ru-RU', { timeZone: viewerZone, timeZoneName: 'longGeneric' })
+const viewerZoneLabel = viewerZone === 'Europe/Moscow' ? 'Москва' : new Intl.DateTimeFormat('ru-RU', { timeZone: viewerZone, timeZoneName: 'longGeneric' })
   .formatToParts().find(({ type }) => type === 'timeZoneName')?.value ?? viewerZone;
 const display = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 const fullDay = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' });
@@ -109,7 +109,7 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
   const calendarVisible = view === 'lessons' || view === 'schedule';
   const needsReply = (booking: Booking) => booking.reschedulePending === (teacher ? 'REQUEST' : 'OFFER');
   const markers = new Map<string, Set<CalendarMarker>>();
-  const lessonCounts = new Map<string, number>();
+  const lessonColorsByDate = new Map<string, number[]>();
   function markDate(entry: Slot | Booking, marker: CalendarMarker) {
     const key = keyFor(entry);
     const dayMarkers = markers.get(key) ?? new Set<CalendarMarker>();
@@ -120,7 +120,9 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
     for (const booking of bookings ?? []) {
       markDate(booking, 'lesson');
       const key = keyFor(booking);
-      lessonCounts.set(key, (lessonCounts.get(key) ?? 0) + 1);
+      const colors = lessonColorsByDate.get(key) ?? [];
+      colors.push(lessonColors.get(booking.id) ?? 0);
+      lessonColorsByDate.set(key, colors);
       if (needsReply(booking)) markDate(booking, 'action');
     }
   } else if (view === 'schedule') {
@@ -223,7 +225,7 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
         <IconButton icon="refresh" label="Обновить расписание" variant="quiet" onClick={onRefresh} />
       </div>
       <LessonCalendar key={`${view}-${refreshRequest}`} selected={day} onSelect={view === 'lessons' ? setLessonDay : setSlotDay}
-        markers={markers} lessonCounts={lessonCounts} zoneLabel={viewerZoneLabel} />
+        markers={markers} lessonColorsByDate={lessonColorsByDate} zoneLabel={viewerZoneLabel} />
       {error && !showPublisher && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
         {teacher && calendarVisible && <div className="actions">
@@ -336,7 +338,7 @@ export function Schedule({ teacher, token, view, refreshRequest, onRefresh }: {
               <li key={booking.id} data-lesson-color={lessonColors.get(booking.id)}
                 className={`item-row lesson-row lesson-card lesson-card--booked${teacher ? '' : ' lesson-row--student'}`}>
                 <div className="agenda-event">
-                  <p className="agenda-time"><LessonTime {...booking} /></p>
+                  <p className="agenda-time"><LessonTime {...booking} stacked /></p>
                   {teacher && <div className="lesson-card-main">
                     <StudentAvatar name={booking.studentDisplayName} url={booking.studentAvatarUrl} />
                     <div>
